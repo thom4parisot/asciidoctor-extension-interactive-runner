@@ -70,6 +70,53 @@ server.listen(4000);
 var output = asciidoctor.convert(source, options);
 assert.ok(output.match(/<div class="listingblock interactive interactive--javascript interactive--runtime--node-v\d+ interactive--endpoint interactive--packages--micro\+pokemon">/))
 
+// The command is displayed below the examples which have a file, whether they are interactive or not
+var source = `= Document
+:chapterId: chapter-01
+
+[source%interactive,javascript]
+.fs/read_file.js
+----
+console.log('Hello') // <1>
+----
+<1> Callout
+
+[source%interactive,javascript]
+.child_process.js
+----
+require('child_process')
+----
+
+:chapterId: chapter-02
+
+[source%interactive,javascript]
+.hello.js
+----
+console.log('Hello')
+----
+
+[source%interactive,javascript]
+.Not a file
+----
+console.log('Hello')
+----
+`;
+
+const getListings = (html) => html.match(/<pre[^]*?<\/pre>/g).map(listing => listing.replace(/<[^>]+>/g, ''));
+var output = asciidoctor.convert(source, Object.assign({ attributes: { 'runner-command': '$ cd $(book dir {chapterId})\n$ node {file}' } }, options));
+
+assert.deepStrictEqual(getListings(output), [
+  `console.log('Hello') // (1)`,
+  '$ cd $(book dir chapter-01)\n$ node fs/read_file.js',
+  `require('child_process')`,
+  '$ cd $(book dir chapter-01)\n$ node child_process.js',
+  `console.log('Hello')`,
+  '$ cd $(book dir chapter-02)\n$ node hello.js',
+  `console.log('Hello')`,
+]);
+assert.strictEqual(getListings(asciidoctor.convert(source, options)).length, 4);
+resetWarnings();
+
 // %endpoint without %interactive does not work (why? Good question)
 // it's a design thiny that can be revisited
 var source = `= Document

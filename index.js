@@ -14,11 +14,33 @@ const isInteractive = (type) => {
   return (block) => block.isAttribute('language', type) && block.isOption('interactive');
 };
 
+/**
+ * Displays how to execute the example with Node, below its code.
+ *
+ * @param {{ parseContent: (parent: object, content: string) => void }} processor
+ * @param {object} block
+ * @param {string} [command]
+ */
+function insertCommand (processor, block, command) {
+  // The title of an example is the path of its file. Otherwise, there is no file to execute
+  if (!command || !/^[\w./-]+\.m?js$/.test(block.title)) {
+    return;
+  }
+
+  const {blocks} = block.getParent();
+
+  // `{file}` aside, attributes are replaced later on: their value may differ from one chapter to another
+  processor.parseContent(block.getParent(), `[subs="+attributes"]\n----\n${command.replace(/{file}/g, block.title)}\n----`);
+  blocks.splice(blocks.indexOf(block) + 1, 0, blocks.pop());
+}
+
 const interactiveRunnerTreeProcessor = function(){
   const self = this;
   self.process(function(doc){
     doc.findBy({ context: 'listing' }, isInteractive('javascript'))
       .forEach(block => {
+        insertCommand(self, block, doc.getAttribute('runner-command'));
+
         const nodeVersion = doc.getAttribute('runner-node') || DEFAULT_NODE_VERSION;
         const {packages, unsupported} = listDependencies(block.getSource());
 

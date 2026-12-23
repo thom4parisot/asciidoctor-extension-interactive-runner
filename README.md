@@ -67,6 +67,20 @@ If the code does not call `listen()`, name the variable `server`, or assign a `(
 
 Readers can also copy the code as a [Cloudflare Worker][], and paste it in the [Cloudflare playground][]. The npm packages are part of what is copied.
 
+## Terminal
+
+The `runner-command` attribute displays how to execute the example with Node, below the code. It applies to every `%interactive` listing whose title is the path of a file, including those which a web browser cannot run, and to every output format.
+
+```js
+asciidoctor.convertFile('path/to/content.adoc', {
+  attributes: {
+    'runner-command': '$ cd examples\n$ node {file}'
+  }
+})
+```
+
+`{file}` is the title of the listing. Other attributes of the document can be used as well.
+
 ## Asciidoctor Conversion
 
 ```js
@@ -89,6 +103,7 @@ This creates an `interactive-runner` directory next to `content.html`. **Publish
 | --- | --- | --- |
 | `runner-assetsdir` | `interactive-runner` | Where the browser files are, relative to the HTML document. Several documents can share them (eg: `../interactive-runner`). |
 | `runner-outdir` | the directory of the HTML document | Where the HTML document is saved, relative to the Asciidoc document. Only required with `asciidoctor.convert()`, which does not know about it. |
+| `runner-command` | | The command to display below the examples, see [Terminal](#terminal). |
 | `runner-node` | the version of Node converting the document | What `process.version` displays. The code is always executed by the JavaScript engine of the web browser. |
 
 # Limitations
