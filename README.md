@@ -114,6 +114,7 @@ The extension is tested with Chromium, Firefox, and WebKit (Safari).
 
 - The document has to be served over HTTP: browsers refuse to run the code of a page opened from the disk (`file://`). The preview of `%endpoint` requires HTTPS, or `localhost`.
 - These Node modules are available: `assert`, `buffer`, `events`, `fs` (files are in memory), `http`, `https`, `net` (servers only), `os`, `path`, `process`, `querystring`, `stream`, `string_decoder`, `timers`, `url`, `util` and `zlib`.
+- Requests only reach the website which hosts the document, and the ones which allow it ([CORS](https://developer.mozilla.org/docs/Web/HTTP/Guides/CORS)).
 - An example is stopped after 100 outputs.
 - Within a preview, only relative links lead to the server.
 - When the browser does not tell which line outputs a value, the value is only displayed in the console. It mostly happens with Safari.

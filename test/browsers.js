@@ -184,6 +184,25 @@ const tests = {
     await example.locator('.interactive-value', { hasText: 'Pikachu' }).waitFor();
   },
 
+  async requests (example, page) {
+    await example.locator('code').fill(`
+      const { get, request } = require('http');
+      const options = { host: 'localhost', port: ${server.address().port}, path: '/document.html' };
+
+      get(options, response => {
+        let html = '';
+        response.on('data', data => html += data);
+        response.on('end', () => {
+          console.log(response.statusCode, html.trim().endsWith('</html>'));
+          request({ ...options, method: 'HEAD' }, response => console.log(response.headers['content-type'])).end();
+        });
+      });
+    `);
+    await example.locator('.interactive-run').click();
+    await example.getByRole('log').getByText('text/html').waitFor();
+    assert.strictEqual(await example.getByRole('log').textContent(), '200 true\ntext/html\n');
+  },
+
   async endpoint (example, page) {
     const preview = example.frameLocator('iframe');
 

@@ -152,6 +152,7 @@ const createToolbar = (element, { getWorker }) => {
     const onclick = async () => {
       toggle();
       opener.focus();
+      status.replaceChildren();
 
       try {
         // Safari refuses to copy after having waited for something, unless the clipboard waits too

@@ -107,6 +107,12 @@ const {getName} = require('pokemon');
 console.log(getName(25));
 ----
 
+[#requests]
+[source%interactive,javascript]
+----
+// The test writes the code, as it depends on the port of its server
+----
+
 [#endpoint]
 [source%interactive%endpoint,javascript]
 ----

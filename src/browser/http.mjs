@@ -7,6 +7,15 @@ let nextPort = 49152;
 
 export const isServing = () => servers.size > 0;
 
+const { fetch } = globalThis;
+
+/** `http.request()` reads the body of every response, but Firefox and Safari do not give any to `HEAD` */
+globalThis.fetch = async (...args) => {
+  const response = await fetch(...args);
+
+  return response.body ? response : Object.defineProperty(response, 'body', { value: new Blob([]).stream() });
+};
+
 /**
  * `http.createServer()` without a network: requests are handed over by `handle()`.
  *
