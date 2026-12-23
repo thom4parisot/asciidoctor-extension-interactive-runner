@@ -1,7 +1,7 @@
 'use strict';
 
 const {join, resolve} = require('path');
-const {cpSync, mkdirSync, readFileSync, writeFileSync} = require('fs');
+const {copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync} = require('fs');
 
 const {bundle, getBundleName, listDependencies} = require('./src/packages.js');
 const css = readFileSync(join(__dirname, 'src', 'style.css')).toString();
@@ -22,6 +22,13 @@ const interactiveRunnerTreeProcessor = function(){
         const nodeVersion = doc.getAttribute('runner-node') || DEFAULT_NODE_VERSION;
         const {packages, unsupported} = listDependencies(block.getSource());
 
+        // An interactive example has to behave as it does with Node: otherwise, it remains a mere listing
+        if (unsupported.length) {
+          const title = block.getTitle() || block.getSource().split('\n')[0];
+          doc.getLogger().warn(`interactive-runner: '${title}' is not interactive, as ${unsupported.join(', ')} cannot run in a web browser`);
+          return;
+        }
+
         block.addRole('interactive');
         block.addRole('interactive--javascript');
         block.addRole(`interactive--runtime--node-${nodeVersion}`);
@@ -34,10 +41,6 @@ const interactiveRunnerTreeProcessor = function(){
         if (packages.length) {
           block.addRole(`interactive--packages--${getBundleName(packages)}`);
         }
-
-        unsupported.forEach(name => {
-          doc.getLogger().warn(`interactive-runner: '${name}' cannot run in a web browser`);
-        });
       });
   });
 };
@@ -51,6 +54,16 @@ function getOutDir (doc) {
     : doc.getAttribute('outdir') || doc.getOptions().to_dir;
 }
 
+/** `fs.cpSync()` does not exist before Node 16 */
+function copyDirectory (source, destination) {
+  mkdirSync(destination, { recursive: true });
+
+  readdirSync(source, { withFileTypes: true }).forEach(entry => {
+    const copy = entry.isDirectory() ? copyDirectory : copyFileSync;
+    copy(join(source, entry.name), join(destination, entry.name));
+  });
+}
+
 /**
  * Copies the runtime and the npm packages next to the HTML document.
  *
@@ -59,7 +72,7 @@ function getOutDir (doc) {
  * @param {{ resolveDir: string, logger: { warn: (message: string) => void } }} options
  */
 function writeAssets (directory, packagesList, {resolveDir, logger}) {
-  cpSync(join(__dirname, 'dist'), directory, { recursive: true });
+  copyDirectory(join(__dirname, 'dist'), directory);
 
   if (packagesList.length) {
     mkdirSync(join(directory, 'packages'), { recursive: true });

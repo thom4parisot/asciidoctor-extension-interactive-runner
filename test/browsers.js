@@ -29,6 +29,24 @@ const server = createServer(({url}, response) => {
   }
 });
 
+/** Reads what the button copies, as browsers do not all let the tests access the clipboard */
+const copyForCloudflare = async (example, page) => {
+  await page.evaluate(() => {
+    window.ClipboardItem = class {
+      constructor (types) {
+        this.types = types;
+      }
+    };
+    navigator.clipboard.write = async ([{ types }]) => {
+      window.copied = await (await types['text/plain']).text();
+    };
+  });
+  await example.getByRole('button', { name: 'Copy for Cloudflare' }).click();
+  await example.getByText('Copied').waitFor();
+
+  return page.evaluate(() => window.copied);
+};
+
 /** @type {Object<string, (example: import('playwright').Locator, page: import('playwright').Page) => Promise<void>>} */
 const tests = {
   async values (example) {
@@ -46,8 +64,12 @@ const tests = {
     assert.match(lines[1], /^console\.log\(names\.length\);.+2$/);
     assert.match(lines[2], /c: 1 } } } }\);\{ names/);
     assert.match(lines[7], /^console\.error\('oops'\);oops$/);
-    assert.strictEqual(await example.locator('.interactive-console').count(), 0);
-    assert.strictEqual(await example.getByRole('status').textContent(), '5 outputs');
+
+    // The console displays everything, in the order of execution
+    assert.strictEqual(
+      await example.getByRole('log').textContent(),
+      `2\n{ names: [ 'Batman', 'Thor' ], nested: { a: { b: [Object] } } }\nBatman\nThor\noops\n`
+    );
   },
 
   async order (example) {
@@ -64,8 +86,20 @@ const tests = {
     await example.locator('.interactive-console', { hasText: /^SyntaxError: (?!Failed)/ }).waitFor();
   },
 
+  async errors (example) {
+    const log = example.getByRole('log');
+    await log.locator('samp').nth(1).waitFor();
+
+    // Same format as Node, whatever the browser is. Columns are not the same though
+    const [error, notFound] = await log.locator('samp').allTextContents();
+    assert.match(error, /^RangeError: Oops!\n    at fail \(\/home\/example\/index\.js:4:\d+\)\n    at (Object\.<anonymous> \()?\/home\/example\/index\.js:8:\d+\)?\n$/);
+    assert.match(notFound, /^\[Error: ENOENT: no such file or directory, open 'nowhere\.txt'\] \{\n/);
+  },
+
   async silent (example, page) {
-    await example.getByRole('status').filter({ hasText: 'No output' }).waitFor();
+    // The console is always there when the code is executed
+    await example.getByRole('log').waitFor({ state: 'attached' });
+    assert.strictEqual(await example.getByRole('log').textContent(), '');
 
     // The code can be changed, and executed again
     await example.locator('code').click();
@@ -74,6 +108,16 @@ const tests = {
     await page.keyboard.type('console.log(a + 1);');
     await example.locator('.interactive-run').click();
     await example.locator('.interactive-value', { hasText: /^2$/ }).waitFor();
+
+    // Values disappear as soon as they are out of date, and the cursor stays where it is
+    await example.locator('code').click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('console.log(a + 2);');
+    assert.strictEqual(await example.locator('.interactive-value').count(), 0);
+    await example.locator('.interactive-run').click();
+    await example.locator('.interactive-value', { hasText: /^3$/ }).waitFor();
+    assert.deepStrictEqual(await example.locator('.interactive-value').allTextContents(), ['2', '3']);
   },
 
   async endless (example) {
@@ -88,15 +132,24 @@ const tests = {
     );
   },
 
-  async unsupported (example) {
-    await example.getByText(`Error: 'child_process' cannot run in a web browser`).first().waitFor();
+  async promises (example) {
+    await example.getByRole('log').filter({ hasText: 'after' }).waitFor();
+    assert.strictEqual(
+      await example.getByRole('log').textContent(),
+      `Promise { 'kept' }\nPromise { <pending> } 1\nafter\n`
+    );
+  },
+
+  async exit (example) {
+    await example.getByRole('log').filter({ hasText: 'exit 0' }).waitFor();
+    assert.strictEqual(await example.getByRole('log').textContent(), 'later\nexit 0\n');
   },
 
   async npm (example) {
     await example.locator('.interactive-value', { hasText: 'Pikachu' }).waitFor();
   },
 
-  async endpoint (example) {
+  async endpoint (example, page) {
     const preview = example.frameLocator('iframe');
 
     await preview.getByText('GET /').waitFor();
@@ -104,26 +157,26 @@ const tests = {
 
     await preview.getByRole('button').click();
     await preview.getByText('POST /form a=1').waitFor();
-    assert.strictEqual(await example.getByRole('button', { name: 'Copy for Cloudflare' }).count(), 1);
+
+    const worker = await copyForCloudflare(example, page);
+    assert.match(worker, /^import \{ createRequire \} from 'node:module';\n/);
+    assert.match(worker, /\nserver\.listen\(4000, 'localhost'\);\n/);
+    assert.match(worker, /\nexport default httpServerHandler\(\{ port: 4000 \}\);\n$/);
   },
 
-  async 'endpoint-npm' (example) {
+  async 'endpoint-npm' (example, page) {
     await example.frameLocator('iframe').getByText('Pikachu').waitFor();
-    // Its playground does not install npm packages
-    assert.strictEqual(await example.getByRole('button', { name: 'Copy for Cloudflare' }).count(), 0);
+
+    // The packages are part of what is copied
+    const worker = await copyForCloudflare(example, page);
+    assert.match(worker, /\nconst server = http\.createServer\(serve\(\(\) => getName\(25\)\)\);\n/);
+    assert.match(worker, /\nfunction loadPackages \(require, module\) \{\n[^]+Pikachu/);
   },
 
   async 'endpoint-exports' (example, page) {
     await example.frameLocator('iframe').getByText('/', { exact: true }).waitFor();
 
-    await page.evaluate(() => {
-      navigator.clipboard.writeText = async text => { window.copied = text; };
-    });
-    await example.getByRole('button', { name: 'Copy for Cloudflare' }).click();
-    await example.getByText('Copied').waitFor();
-
-    const worker = await page.evaluate(() => window.copied);
-    assert.match(worker, /^import \{ createRequire \} from 'node:module';\n/);
+    const worker = await copyForCloudflare(example, page);
     assert.match(worker, /\nmodule\.exports = \(request, response\) => response\.end\(request\.url\);\n/);
     assert.match(worker, /\nexport default httpServerHandler\(\{ port: 8080 \}\);\n$/);
   },

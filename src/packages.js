@@ -4,6 +4,9 @@ const {builtinModules} = require('module');
 const {buildSync} = require('esbuild');
 const supported = require('./modules.json');
 
+// Old versions of Node do not know all of the modules we provide
+const NODE_MODULES = Array.from(new Set(builtinModules.concat(supported)));
+
 const REQUIRE = /\brequire\(\s*(['"])([^'"./][^'"]*)\1\s*\)|^import\s(?:[^'"]*\sfrom\s*)?(['"])([^'"./][^'"]*)\3/gm;
 
 /**
@@ -11,8 +14,10 @@ const REQUIRE = /\brequire\(\s*(['"])([^'"./][^'"]*)\1\s*\)|^import\s(?:[^'"]*\s
  * @returns {{ packages: string[], unsupported: string[] }} npm packages, and Node modules without a browser equivalent
  */
 function listDependencies (source) {
-  const names = [...source.matchAll(REQUIRE)].map(match => match[2] || match[4]);
-  const isBuiltin = name => name.startsWith('node:') || builtinModules.includes(name);
+  const names = [];
+  source.replace(REQUIRE, (_, q1, required, q2, imported) => names.push(required || imported));
+
+  const isBuiltin = name => name.startsWith('node:') || NODE_MODULES.includes(name);
   const unique = [...new Set(names)].sort();
 
   return {
@@ -48,7 +53,7 @@ function bundle (packages, resolveDir) {
     format: 'cjs',
     platform: 'browser',
     target: 'es2022',
-    external: [...builtinModules, 'node:*'],
+    external: NODE_MODULES.concat('node:*'),
     define: {
       // Learners are better off with the error messages meant for developers
       'process.env.NODE_ENV': '"development"',

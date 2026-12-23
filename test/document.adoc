@@ -29,6 +29,25 @@ null.property;
 const a = ;
 ----
 
+[#errors]
+[source%interactive,javascript]
+----
+const fs = require('fs');
+
+const fail = () => {
+  throw new RangeError('Oops!');
+};
+
+try {
+  fail();
+}
+catch (error) {
+  console.log(error);
+}
+
+fs.readFile('nowhere.txt', (error) => console.log(error));
+----
+
 [#silent]
 [source%interactive,javascript]
 ----
@@ -60,6 +79,24 @@ createReadStream('package.json').pipe(process.stdout);
 [source%interactive,javascript]
 ----
 require('child_process');
+
+console.log('not executed');
+----
+
+[#promises]
+[source%interactive,javascript]
+----
+const p = new Promise(resolve => resolve('kept'));
+console.log(p);
+console.log(new Promise(() => {}), 1);
+console.log('after');
+----
+
+[#exit]
+[source%interactive,javascript]
+----
+setTimeout(() => console.log('later'), 20);
+process.on('exit', code => console.log('exit', code));
 ----
 
 [#npm]

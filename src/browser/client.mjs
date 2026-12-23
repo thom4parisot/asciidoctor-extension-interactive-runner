@@ -1,11 +1,10 @@
-import { ensureListening, PLAYGROUND, toCloudflare } from './endpoint.mjs';
+import { ensureListening, findPort, PLAYGROUND, toCloudflare } from './endpoint.mjs';
 
 const LABELS = {
   en: {
     run: '▶ run code',
     code: 'Editable code',
     console: 'Console',
-    outputs: count => count === 0 ? 'No output' : `${count} output${count > 1 ? 's' : ''}`,
     overflow: 'Stopped: too many outputs.',
     preview: 'Server response',
     noPreview: 'The preview requires HTTPS, or localhost.',
@@ -18,7 +17,6 @@ const LABELS = {
     run: '▶ voir le résultat',
     code: 'Code modifiable',
     console: 'Console',
-    outputs: count => count === 0 ? 'Aucune sortie' : `${count} sortie${count > 1 ? 's' : ''}`,
     overflow: 'Arrêté : trop de sorties.',
     preview: 'Réponse du serveur',
     noPreview: 'L’aperçu nécessite HTTPS, ou localhost.',
@@ -98,93 +96,73 @@ const insertValue = (code, line, value) => {
   code.append(value);
 };
 
+/**
+ * Firefox inserts text at the wrong place when the cursor was next to an element which is gone.
+ *
+ * @param {HTMLElement} code
+ */
+const moveCursorIntoText = (code) => {
+  const selection = getSelection();
+  let node = selection.isCollapsed && selection.anchorNode === code && code.childNodes[selection.anchorOffset - 1];
+
+  while (node?.lastChild) {
+    node = node.lastChild;
+  }
+
+  if (node?.nodeType === Node.TEXT_NODE) {
+    selection.collapse(node, node.length);
+  }
+};
+
 /** @param {HTMLElement} element */
 const makeInteractive = (element) => {
   const code = element.querySelector('code');
   const getOption = (name) => element.className.match(new RegExp(`(?:^|\\s)interactive--${name}(\\S+)`))?.[1];
   const labels = LABELS[element.closest('[lang]')?.lang.split('-')[0]] ?? LABELS.en;
   const packages = getOption('packages--');
+  const packagesURL = packages && new URL(`packages/${encodeURIComponent(packages)}.js`, import.meta.url).href;
   const isEndpoint = element.classList.contains('interactive--endpoint');
   const id = isEndpoint && globalThis.crypto.randomUUID?.();
 
   const button = createElement('button', { type: 'button', className: 'interactive-run' }, code.dataset.label ?? labels.run);
-  const status = createElement('span', { className: 'interactive-status', role: 'status' });
-  const toolbar = createElement('div', { className: 'interactive-toolbar' }, button, status);
+  const toolbar = createElement('div', { className: 'interactive-toolbar' }, button);
+  const log = createElement('pre', { className: 'interactive-console', role: 'log', ariaLabel: labels.console });
 
   /** @type {Worker|undefined} */
   let worker;
-  /** @type {{ text: string, error: boolean, line: number|null }[]} */
-  let outputs = [];
-  /** @type {Map<number, HTMLElement>} */
-  let values = new Map();
-  /** @type {HTMLElement[]} */
-  let results = [];
+  /** @type {HTMLIFrameElement|undefined} */
+  let frame;
+  /** @type {Map<number, HTMLElement>|undefined} The values at the end of the lines, unless the code has changed since */
+  let values;
+  /** @type {{ promise: Promise<number>, resolve: (port: number) => void }|undefined} */
+  let listening;
 
-  const reset = () => {
-    worker?.terminate();
-    [...values.values(), ...results].forEach(node => node.remove());
-    code.normalize();
-    [worker, outputs, values, results] = [undefined, [], new Map(), []];
-    status.textContent = '';
+  const removeValues = () => {
+    values?.forEach(value => value.remove());
+    values = undefined;
   };
 
-  const show = (...nodes) => {
-    results.push(...nodes);
-    element.append(...nodes);
-  };
+  /** @param {{ text: string, error: boolean, line: number|null }} output */
+  const display = ({ text, error, line }) => {
+    log.append(createElement('samp', { className: error ? 'interactive--error' : '' }, `${text}\n`));
 
-  /** Values are at the end of their line. The console tells the order when lines cannot. */
-  const display = (output) => {
-    const { text, error, line } = output;
-    const isOrdered = line !== null && line >= (outputs.at(-1)?.line ?? 0);
-    let log = results.find(node => node.matches('.interactive-console'));
-
-    outputs.push(output);
-
-    if (line !== null) {
-      const value = values.get(line) ?? createElement('samp', { className: 'interactive-value', contentEditable: 'false' });
-
-      value.append(values.has(line) ? `\n${text}` : text);
-      value.classList.toggle('interactive-value--block', value.textContent.includes('\n'));
-      value.classList.toggle('interactive--error', error);
-      values.set(line, value);
-      insertValue(code, line, value);
+    if (line === null || !values) {
+      return;
     }
 
-    const createLine = ({ text, error }) => createElement('samp', { className: error ? 'interactive--error' : '' }, `${text}\n`);
+    const value = values.get(line) ?? createElement('samp', { className: 'interactive-value', contentEditable: 'false' });
 
-    if (log) {
-      log.append(createLine(output));
-    }
-    else if (!isOrdered) {
-      log = createElement('pre', { className: 'interactive-console', ariaLabel: labels.console }, ...outputs.map(createLine));
-      results.push(log);
-      toolbar.after(log);
-    }
-
-    status.textContent = labels.outputs(outputs.length);
+    value.append(values.has(line) ? `\n${text}` : text);
+    value.classList.toggle('interactive-value--block', value.textContent.includes('\n'));
+    value.classList.toggle('interactive--error', error);
+    values.set(line, value);
+    insertValue(code, line, value);
   };
 
   /** @param {number} port */
   const preview = async (port) => {
-    const frame = createElement('iframe', { className: 'interactive-preview', title: labels.preview });
-
-    if (packages === undefined) {
-      const copied = createElement('span', { role: 'status' });
-      const copy = createElement('button', {
-        type: 'button',
-        onclick: () => navigator.clipboard.writeText(toCloudflare(ensureListening(getSource(code)), port)).then(
-          () => copied.textContent = labels.copied,
-          () => copied.textContent = labels.notCopied
-        )
-      }, labels.copy);
-      const link = createElement('a', { href: PLAYGROUND, target: '_blank', rel: 'noopener' }, labels.open);
-
-      show(createElement('div', { className: 'interactive-toolbar' }, copy, link, copied));
-    }
-
     if (!id || !navigator.serviceWorker) {
-      return status.textContent = labels.noPreview;
+      return display({ text: labels.noPreview, error: true, line: null });
     }
 
     const current = worker;
@@ -193,16 +171,26 @@ const makeInteractive = (element) => {
     // The code may have been executed again in the meantime
     if (current === worker) {
       servers.set(id, (request, reply) => current.postMessage({ ...request, type: 'request', port }, [reply]));
+      frame = createElement('iframe', { className: 'interactive-preview', title: labels.preview });
       frame.src = new URL(`preview/${id}/`, import.meta.url);
-      results.push(frame);
-      toolbar.after(frame);
+      log.after(frame);
     }
   };
 
   const run = () => {
-    reset();
-
     const source = getSource(code);
+
+    worker?.terminate();
+    frame?.remove();
+    removeValues();
+    // Not while the code is being edited: Safari would lose the position of the cursor
+    code.normalize();
+    log.replaceChildren();
+    toolbar.after(log);
+
+    values = new Map();
+    listening = {};
+    listening.promise = new Promise(resolve => listening.resolve = resolve);
 
     worker = new Worker(new URL('worker.js', import.meta.url));
     worker.onerror = ({ message }) => display({ text: message ?? 'Worker error', error: true, line: null });
@@ -215,19 +203,49 @@ const makeInteractive = (element) => {
         display({ text: labels.overflow, error: true, line: null });
       }
       else if (data.type === 'listening' && isEndpoint) {
+        listening.resolve(data.port);
         preview(data.port);
-      }
-      else if (data.type === 'done' && results.length === 0) {
-        status.textContent = labels.outputs(outputs.length);
       }
     };
     worker.postMessage({
       type: 'run',
       source: isEndpoint ? ensureListening(source) : source,
       version: getOption('runtime--node-'),
-      packages: packages && new URL(`packages/${encodeURIComponent(packages)}.js`, import.meta.url).href,
+      packages: packagesURL,
     });
   };
+
+  /** @returns {Promise<Blob>} */
+  const getWorker = async () => {
+    const source = ensureListening(getSource(code));
+    const response = packagesURL && await fetch(packagesURL);
+    let port = findPort(source);
+
+    // Otherwise, only the server knows
+    if (!port) {
+      listening ?? run();
+      port = await listening.promise;
+    }
+
+    return new Blob(
+      [toCloudflare(source, { port, packages: response?.ok ? await response.text() : undefined })],
+      { type: 'text/plain' }
+    );
+  };
+
+  if (isEndpoint) {
+    const copied = createElement('span', { role: 'status' });
+    const copy = createElement('button', {
+      type: 'button',
+      // Safari refuses to copy after having waited for something, unless the clipboard waits too
+      onclick: () => navigator.clipboard.write([new ClipboardItem({ 'text/plain': getWorker() })]).then(
+        () => copied.textContent = labels.copied,
+        () => copied.textContent = labels.notCopied
+      )
+    }, labels.copy);
+
+    toolbar.append(copy, createElement('a', { href: PLAYGROUND, target: '_blank', rel: 'noopener' }, labels.open), copied);
+  }
 
   button.addEventListener('click', run);
   element.append(toolbar);
@@ -238,8 +256,18 @@ const makeInteractive = (element) => {
     code.role = 'textbox';
     code.ariaMultiLine = 'true';
     code.ariaLabel = labels.code;
-    // Values are out of date as soon as the code changes
-    code.addEventListener('beforeinput', () => outputs.length && reset());
+    // Values are out of date as soon as the code changes.
+    // Firefox does not move the cursor properly around them, hence `keydown`
+    for (const name of ['keydown', 'beforeinput']) {
+      code.addEventListener(name, ({ key, ctrlKey, metaKey }) => {
+        const isHarmless = ['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(key) || ((ctrlKey || metaKey) && key === 'c');
+
+        if (values?.size && !isHarmless) {
+          removeValues();
+          moveCursorIntoText(code);
+        }
+      });
+    }
   }
   catch {
     // This browser is not able to edit plain text: the code still runs

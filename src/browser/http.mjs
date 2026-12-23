@@ -5,6 +5,8 @@ import { toFetchResponse, toReqRes } from 'fetch-to-node';
 const servers = new Map();
 let nextPort = 49152;
 
+export const isServing = () => servers.size > 0;
+
 /**
  * `http.createServer()` without a network: requests are handed over by `handle()`.
  *

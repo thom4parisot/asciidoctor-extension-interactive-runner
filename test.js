@@ -19,6 +19,8 @@ const resetWarnings = () => {
 };
 resetWarnings();
 
+// `match()` does not exist in Node 10
+const match = (text, pattern) => assert.ok(pattern.test(text), `${text} does not match ${pattern}`);
 const getWarnings = () => logger.getMessages().map(message => message.getText());
 
 const options = {
@@ -165,15 +167,16 @@ try {
   assert.ok(existsSync(join(directory, 'interactive-runner', 'packages', 'micro.js')));
 
   // Things which cannot work are said at conversion time
-  convertFile(listing(`require('not-installed'); require('child_process')`));
+  convertFile(`${listing(`require('not-installed')`)}\n[source%interactive,javascript]\n----\nrequire('tls')\n----\n`);
   const [unsupported, notInstalled, ...others] = getWarnings();
-  assert.match(unsupported, /'child_process' cannot run in a web browser/);
-  assert.match(notInstalled, /cannot bundle not-installed \(Could not resolve "not-installed"/);
+  match(unsupported, /is not interactive, as tls cannot run in a web browser/);
+  assert.strictEqual(readFileSync(join(directory, 'document.html'), 'utf8').match(/class="listingblock interactive /g).length, 1);
+  match(notInstalled, /cannot bundle not-installed \(Could not resolve "not-installed"/);
   assert.deepStrictEqual(others, []);
 
   resetWarnings();
   asciidoctor.convert(listing(`console.log('Hello')`), options);
-  assert.match(getWarnings().pop(), /set the `runner-outdir` attribute/);
+  match(getWarnings().pop(), /set the `runner-outdir` attribute/);
 
   resetWarnings();
   asciidoctor.convert(listing(`console.log('Hello')`), { ...options, attributes: { 'runner-outdir': join(directory, 'from-string') } });
@@ -181,5 +184,8 @@ try {
   assert.ok(existsSync(join(directory, 'from-string', 'interactive-runner', 'client.js')));
 }
 finally {
-  rmSync(directory, { recursive: true });
+  // It does not exist in Node 10
+  if (rmSync) {
+    rmSync(directory, { recursive: true });
+  }
 }

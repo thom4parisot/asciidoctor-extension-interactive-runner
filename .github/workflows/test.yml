@@ -18,3 +18,9 @@ jobs:
       run: npm run test:browsers
       env:
         BROWSERS: chromium,firefox,webkit
+    # The toolchain needs a recent version of Node, but not the extension
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 10
+    - name: conversion with Node 10
+      run: node test.js

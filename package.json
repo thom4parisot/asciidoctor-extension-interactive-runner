@@ -21,7 +21,7 @@
   ],
   "author": "Thomas Parisot (https://thom4.net)",
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=10.12.0"
   },
   "repository": {
     "type": "git",

@@ -1,29 +1,41 @@
 import { formatWithOptions, inspect } from 'node-inspect-extracted';
 import polyfills from 'runner:modules';
+import { trackActivity } from './exit.mjs';
 
 const DIRECTORY = '/home/example';
 const FILENAME = `${DIRECTORY}/index.js`;
-const RUNTIME_URLS = [location.href, new URL('.', import.meta.url).href];
-const MAX_OUTPUTS = 1000;
+const MAX_OUTPUTS = 100;
 const UNAVAILABLE = /^(child_process|cluster|crypto|dgram|dns|http2|inspector|repl|tls|v8|worker_threads)(\/|$)/;
 
 // Chromium only keeps 10 of them, and hides the example when packages are involved
 Error.stackTraceLimit = 100;
 
 let exampleURL = '';
+let isServing = () => false;
 let sent = 0;
 
-/** @param {{ text: string, error?: boolean, line?: number|null }} output */
-const send = (output) => {
-  if (sent < MAX_OUTPUTS) {
-    postMessage({ type: 'output', ...output });
+/** @type {{ text?: string, error?: boolean, line?: number|null }[]} Outputs whose text is not known yet, and those which follow */
+const queue = [];
+const PENDING = Symbol('pending');
+
+const flush = () => {
+  while (queue[0]?.text !== undefined) {
+    postMessage({ type: 'output', ...queue.shift() });
   }
-  else if (sent === MAX_OUTPUTS) {
+};
+
+/** @param {{ text?: string, error?: boolean, line?: number|null }} output */
+const send = (output) => {
+  sent++;
+
+  if (sent <= MAX_OUTPUTS) {
+    queue.push(output);
+    flush();
+  }
+  else if (sent === MAX_OUTPUTS + 1) {
     // A worker cannot interrupt its own endless loop, but the page can
     postMessage({ type: 'overflow' });
   }
-
-  sent++;
 };
 
 /**
@@ -33,21 +45,73 @@ const send = (output) => {
  * @returns {number|null}
  */
 const getLine = (stack = new Error().stack ?? '') => {
-  const index = exampleURL ? stack.indexOf(exampleURL) : -1;
+  const file = [exampleURL, FILENAME].find(name => name && stack.includes(`${name}:`));
 
-  return index === -1 ? null : parseInt(stack.slice(index + exampleURL.length + 1), 10) || null;
+  return file ? parseInt(stack.slice(stack.indexOf(`${file}:`) + file.length + 1), 10) || null : null;
+};
+
+/**
+ * Browsers do not agree on the format of a stack: this is the one of Node, limited to the example.
+ *
+ * @param {Error} error
+ */
+const normalizeStack = (error) => {
+  const lines = (error.stack ?? '').split('\n');
+  // Firefox also tells what scheduled the code, after lines such as `setTimeout handler*name@url:1:2`
+  const end = lines.findIndex(line => /^[^@(]*\*.*@/.test(line));
+  const frames = lines.slice(0, end === -1 ? undefined : end).filter(line => exampleURL && line.includes(exampleURL)).map(line => {
+    // `    at name (url:1:2)` with Chromium, `name@url:1:2` with the others
+    const name = line.match(/^\s*at (.+?) \(/)?.[1] ?? line.match(/^(.*?)@/)?.[1] ?? '';
+    const position = line.split(exampleURL)[1].replace(/\)$/, '');
+    const caller = name.replace(/^(async )?self\.example$/, '$1Object.<anonymous>').replace(/[/<]+$/, '');
+
+    return caller && !caller.startsWith('self.example') ? `    at ${caller} (${FILENAME}${position})` : `    at ${FILENAME}${position}`;
+  });
+
+  if (!error.stack?.includes(FILENAME)) {
+    const title = error.message ? `${error.name}: ${error.message}` : error.name;
+    Object.defineProperty(error, 'stack', { value: [title, ...frames].join('\n'), configurable: true, writable: true });
+  }
 };
 
 /**
  * @param {unknown[]} args
- * @returns {string} What Node displays, without the stack frames of this runtime
+ * @returns {string} What Node displays
  */
 const format = (...args) => {
-  const text = formatWithOptions({}, ...args);
+  args.filter(arg => arg instanceof Error).forEach(normalizeStack);
 
-  return exampleURL && text.includes(exampleURL)
-    ? text.split('\n').filter(line => !RUNTIME_URLS.some(url => line.includes(url))).join('\n').replaceAll(exampleURL, FILENAME)
-    : text;
+  return formatWithOptions({}, ...args);
+};
+
+/**
+ * JavaScript does not tell the state of a promise, contrary to Node. But a settled promise wins a race.
+ *
+ * @param {Promise<unknown>} promise
+ * @returns {Promise<string>}
+ */
+const formatPromise = (promise) => Promise.race([
+  promise.then(value => `Promise { ${format('%O', value)} }`, error => `Promise { <rejected> ${format('%O', error)} }`),
+  Promise.resolve().then(() => PENDING)
+]).then(text => text === PENDING ? 'Promise { <pending> }' : text);
+
+/**
+ * @param {boolean} error
+ * @param {unknown[]} args
+ */
+const log = (error, args) => {
+  const output = { error, line: getLine() };
+
+  if (!args.some(arg => arg instanceof Promise)) {
+    return send({ ...output, text: format(...args) });
+  }
+
+  // The next outputs wait for this one, in order to remain in the same order
+  send(output);
+  Promise.all(args.map(arg => arg instanceof Promise ? formatPromise(arg) : format(arg))).then(texts => {
+    output.text = texts.join(' ');
+    flush();
+  });
 };
 
 /** @param {unknown} error */
@@ -63,7 +127,7 @@ const fail = (error) => {
 
 for (const [names, error] of [[['log', 'info', 'debug', 'dir', 'table'], false], [['warn', 'error', 'trace'], true]]) {
   for (const name of names) {
-    console[name] = (...args) => send({ error, line: getLine(), text: format(...args) });
+    console[name] = (...args) => log(error, args);
   }
 }
 
@@ -164,6 +228,8 @@ const loadModules = async (ids, { source, process }) => {
   }
 
   if (ids.has('os')) {
+    modules.os.type = () => 'Linux';
+    modules.os.platform = () => 'linux';
     modules.os.userInfo = () => ({ username: 'example', uid: 1000, gid: 1000, shell: null, homedir: '/home' });
     modules.os.cpus = () => Array.from({ length: navigator.hardwareConcurrency ?? 1 }, () => ({ model: 'browser', speed: 0 }));
   }
@@ -178,8 +244,10 @@ const loadModules = async (ids, { source, process }) => {
   }
 
   if (ids.has('http') || ids.has('https') || ids.has('net')) {
-    const { createHttp } = await import('./http.mjs');
-    const servers = createHttp(port => postMessage({ type: 'listening', port }));
+    const http = await import('./http.mjs');
+    const servers = http.createHttp(port => postMessage({ type: 'listening', port }));
+
+    isServing = http.isServing;
 
     modules.http = { ...modules.http, ...servers };
     modules.net = servers;
@@ -200,10 +268,10 @@ export const run = async ({ source, version, packages = '' }) => {
   const ids = listRequired(everything);
   const node = version.replace(/^v/, '').replace(/^\d+$/, '$&.0.0');
   let process;
+  let whenIdle;
 
   if (ids.size || /\b(process|Buffer|global|setImmediate)\b/.test(everything)) {
-    globalThis.setImmediate ??= (callback, ...args) => setTimeout(callback, 0, ...args);
-    globalThis.clearImmediate ??= clearTimeout;
+    whenIdle = trackActivity();
 
     const [{ default: shared, createOutput }, { Buffer }] = await Promise.all([
       import('./process.mjs'),
@@ -218,6 +286,7 @@ export const run = async ({ source, version, packages = '' }) => {
         process.emit('exit', code);
         close();
       },
+      platform: 'linux',
       stdout: createOutput(text => send({ line: getLine(), text: text.replace(/\n$/, '') })),
       stderr: createOutput(text => send({ error: true, line: getLine(), text: text.replace(/\n$/, '') })),
       version: `v${node}`,
@@ -265,4 +334,7 @@ export const run = async ({ source, version, packages = '' }) => {
   catch (error) {
     fail(error);
   }
+
+  // A server keeps the process alive
+  whenIdle?.(() => isServing() || process.emit('exit', process.exitCode ?? 0));
 };
