@@ -30,7 +30,7 @@ function insertCommand (processor, block, command) {
   const {blocks} = block.getParent();
 
   // `{file}` aside, attributes are replaced later on: their value may differ from one chapter to another
-  processor.parseContent(block.getParent(), `[subs="+attributes"]\n----\n${command.replace(/{file}/g, block.title)}\n----`);
+  processor.parseContent(block.getParent(), `[subs="+attributes",role="interactive-command"]\n----\n${command.replace(/{file}/g, block.title)}\n----`);
   blocks.splice(blocks.indexOf(block) + 1, 0, blocks.pop());
 }
 
@@ -39,19 +39,19 @@ const interactiveRunnerTreeProcessor = function(){
   self.process(function(doc){
     doc.findBy({ context: 'listing' }, isInteractive('javascript'))
       .forEach(block => {
-        insertCommand(self, block, doc.getAttribute('runner-command'));
-
         const nodeVersion = doc.getAttribute('runner-node') || DEFAULT_NODE_VERSION;
         const {packages, unsupported} = listDependencies(block.getSource());
 
-        // An interactive example has to behave as it does with Node: otherwise, it remains a mere listing
+        insertCommand(self, block, doc.getAttribute('runner-command'));
+        block.addRole('interactive');
+
+        // An example which is executed has to behave as it does with Node. Otherwise, it can only be copied
         if (unsupported.length) {
           const title = block.getTitle() || block.getSource().split('\n')[0];
-          doc.getLogger().warn(`interactive-runner: '${title}' is not interactive, as ${unsupported.join(', ')} cannot run in a web browser`);
+          doc.getLogger().warn(`interactive-runner: '${title}' cannot be executed, as ${unsupported.join(', ')} cannot run in a web browser`);
           return;
         }
 
-        block.addRole('interactive');
         block.addRole('interactive--javascript');
         block.addRole(`interactive--runtime--node-${nodeVersion}`);
         block.setAttribute('runtime', 'browser');
@@ -114,7 +114,7 @@ function writeAssets (directory, packagesList, {resolveDir, logger}) {
 const interactiveRunnerDocinfoProcessor = function(){
   const self = this;
   self.process(function(doc){
-    const blocks = doc.findBy({ context: 'listing' }, b => b.isAttribute('runtime', 'browser'));
+    const blocks = doc.findBy({ context: 'listing' }, isInteractive('javascript'));
 
     if (blocks.length === 0 || doc.backend !== 'html5') {
       return '';
@@ -125,7 +125,10 @@ const interactiveRunnerDocinfoProcessor = function(){
     const outDir = getOutDir(doc);
 
     if (outDir) {
-      const packagesList = blocks.map(block => listDependencies(block.getSource()).packages).filter(({length}) => length);
+      const packagesList = blocks
+        .filter(block => block.isAttribute('runtime', 'browser'))
+        .map(block => listDependencies(block.getSource()).packages)
+        .filter(({length}) => length);
       writeAssets(resolve(outDir, assetsDir), packagesList, { resolveDir: doc.getBaseDir(), logger });
     }
     else {

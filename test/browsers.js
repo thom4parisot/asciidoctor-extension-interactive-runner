@@ -29,8 +29,14 @@ const server = createServer(({url}, response) => {
   }
 });
 
-/** Reads what the button copies, as browsers do not all let the tests access the clipboard */
-const copyForCloudflare = async (example, page) => {
+/**
+ * Reads what the menu copies, as browsers do not all let the tests access the clipboard
+ *
+ * @param {import('playwright').Locator} example
+ * @param {import('playwright').Page} page
+ * @param {string} name
+ */
+const copy = async (example, page, name) => {
   await page.evaluate(() => {
     window.ClipboardItem = class {
       constructor (types) {
@@ -41,10 +47,22 @@ const copyForCloudflare = async (example, page) => {
       window.copied = await (await types['text/plain']).text();
     };
   });
-  await example.getByRole('button', { name: 'Copy for Cloudflare' }).click();
-  await example.getByText('Copied').waitFor();
+  await example.getByText('Try elsewhere').click();
+  await example.getByRole('button', { name }).click();
+  await example.getByRole('status').getByText('copied').waitFor();
+  assert.strictEqual(await example.getByRole('button', { name }).isVisible(), false);
 
   return page.evaluate(() => window.copied);
+};
+
+const copyForCloudflare = async (example, page) => {
+  await page.context().route('https://workers.cloudflare.com/**', route => route.fulfill({ body: 'playground' }));
+
+  const [playground, worker] = await Promise.all([page.waitForEvent('popup'), copy(example, page, 'Try with Cloudflare')]);
+  await playground.waitForURL('https://workers.cloudflare.com/playground');
+  await playground.close();
+
+  return worker;
 };
 
 /** @type {Object<string, (example: import('playwright').Locator, page: import('playwright').Page) => Promise<void>>} */
@@ -132,6 +150,23 @@ const tests = {
     );
   },
 
+  async unsupported (example, page) {
+    assert.strictEqual(await example.locator('.interactive-run').count(), 0);
+    assert.strictEqual(await example.locator('[contenteditable]').count(), 0);
+    assert.strictEqual(await page.getByText('$ node child_process/ls.js').isVisible(), false);
+
+    await example.getByText('Try elsewhere').click();
+    assert.deepStrictEqual(await example.getByRole('button').allTextContents(), ['Try elsewhere', 'Copy the code', 'Copy the command']);
+    await page.keyboard.press('Escape');
+    assert.deepStrictEqual(await example.getByRole('button').allTextContents(), ['Try elsewhere']);
+    await example.getByText('Try elsewhere').click();
+    await page.locator('#values code').click();
+    assert.deepStrictEqual(await example.getByRole('button').allTextContents(), ['Try elsewhere']);
+
+    assert.strictEqual(await copy(example, page, 'Copy the command'), 'cd examples\nnode child_process/ls.js');
+    assert.strictEqual(await copy(example, page, 'Copy the code'), `require('child_process');\n\nconsole.log('not executed');`);
+  },
+
   async promises (example) {
     await example.getByRole('log').filter({ hasText: 'after' }).waitFor();
     assert.strictEqual(
@@ -195,7 +230,9 @@ async function testBrowser (name, url) {
 
     try {
       await page.goto(url);
-      await example.locator('.interactive-run').click();
+      if (id !== 'unsupported') {
+        await example.locator('.interactive-run').click();
+      }
       await test(example, page);
     }
     catch (error) {
@@ -220,7 +257,7 @@ async function testBrowser (name, url) {
 
 (async () => {
   try {
-    asciidoctor.convertFile(join(__dirname, 'document.adoc'), { to_dir: directory, safe: 'unsafe', backend: 'html5', attributes: { linkcss: true, stylesheet: '' } });
+    asciidoctor.convertFile(join(__dirname, 'document.adoc'), { to_dir: directory, safe: 'unsafe', backend: 'html5', attributes: { linkcss: true, stylesheet: '', 'runner-command': '$ cd examples\n$ node {file}' } });
     await new Promise(resolve => server.listen(0, 'localhost', resolve));
 
     const url = `http://localhost:${server.address().port}/document.html`;

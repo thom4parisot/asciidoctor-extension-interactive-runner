@@ -77,6 +77,7 @@ createReadStream('package.json').pipe(process.stdout);
 
 [#unsupported]
 [source%interactive,javascript]
+.child_process/ls.js
 ----
 require('child_process');
 

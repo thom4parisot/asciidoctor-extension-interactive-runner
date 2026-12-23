@@ -2,28 +2,36 @@ import { ensureListening, findPort, PLAYGROUND, toCloudflare } from './endpoint.
 
 const LABELS = {
   en: {
-    run: '▶ run code',
+    run: '▶ Run',
     code: 'Editable code',
     console: 'Console',
     overflow: 'Stopped: too many outputs.',
     preview: 'Server response',
     noPreview: 'The preview requires HTTPS, or localhost.',
-    copy: 'Copy for Cloudflare',
-    copied: 'Copied: paste it in the playground.',
-    notCopied: 'The browser refused to copy the code.',
-    open: 'Open Cloudflare Playground',
+    elsewhere: 'Try elsewhere',
+    cloudflare: 'Try with Cloudflare',
+    copyCode: 'Copy the code',
+    copyCommand: 'Copy the command',
+    codeCopied: 'Code copied.',
+    commandCopied: 'Command copied.',
+    workerCopied: 'Code copied, paste it in ',
+    notCopied: 'The browser refused to copy.',
   },
   fr: {
-    run: '▶ voir le résultat',
+    run: '▶ Exécuter',
     code: 'Code modifiable',
     console: 'Console',
     overflow: 'Arrêté : trop de sorties.',
     preview: 'Réponse du serveur',
     noPreview: 'L’aperçu nécessite HTTPS, ou localhost.',
-    copy: 'Copier pour Cloudflare',
-    copied: 'Copié : collez-le dans le playground.',
-    notCopied: 'Le navigateur a refusé de copier le code.',
-    open: 'Ouvrir le playground Cloudflare',
+    elsewhere: 'Essayer ailleurs',
+    cloudflare: 'Essayer dans Cloudflare',
+    copyCode: 'Copier le code',
+    copyCommand: 'Copier la commande',
+    codeCopied: 'Code copié.',
+    commandCopied: 'Commande copiée.',
+    workerCopied: 'Code copié, à coller dans ',
+    notCopied: 'Le navigateur a refusé de copier.',
   },
 };
 
@@ -115,17 +123,85 @@ const moveCursorIntoText = (code) => {
 };
 
 /** @param {HTMLElement} element */
+const getLabels = (element) => LABELS[element.closest('[lang]')?.lang.split('-')[0]] ?? LABELS.en;
+
+/**
+ * The bar below the code: what to do with it elsewhere on the left, and what to do with it here on the right.
+ *
+ * @param {HTMLElement} element
+ * @param {{ getWorker?: () => Promise<string> }} options
+ */
+const createToolbar = (element, { getWorker }) => {
+  const labels = getLabels(element);
+  const command = element.nextElementSibling?.matches('.interactive-command') && element.nextElementSibling.querySelector('pre').textContent;
+  const status = createElement('span', { className: 'interactive-status', role: 'status' });
+  const actions = createElement('div', { className: 'interactive-actions', hidden: true });
+  const opener = createElement('button', { type: 'button', onclick: () => toggle() }, labels.elsewhere);
+
+  const toggle = () => {
+    actions.hidden = !actions.hidden;
+    opener.setAttribute('aria-expanded', !actions.hidden);
+  };
+
+  /**
+   * @param {string} label
+   * @param {() => string|Promise<string>} getText
+   * @param {() => (string|Node)[]} onCopied
+   */
+  const addCopy = (label, getText, onCopied) => {
+    const onclick = async () => {
+      toggle();
+      opener.focus();
+
+      try {
+        // Safari refuses to copy after having waited for something, unless the clipboard waits too
+        const text = Promise.resolve(getText()).then(text => new Blob([text], { type: 'text/plain' }));
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })]);
+        status.replaceChildren(...onCopied());
+      }
+      catch {
+        status.textContent = labels.notCopied;
+      }
+    };
+
+    actions.append(createElement('button', { type: 'button', onclick }, label));
+  };
+
+  if (getWorker) {
+    addCopy(labels.cloudflare, getWorker, () => {
+      // The link remains when the browser blocks the new tab, or to open it again
+      const tab = window.open(PLAYGROUND, '_blank');
+
+      if (tab) {
+        tab.opener = null;
+      }
+
+      return [labels.workerCopied, createElement('a', { href: PLAYGROUND, target: '_blank', rel: 'noopener' }, 'Cloudflare')];
+    });
+  }
+
+  addCopy(labels.copyCode, () => getSource(element.querySelector('code')), () => [labels.codeCopied]);
+
+  if (command) {
+    addCopy(labels.copyCommand, () => command.replace(/^\$ /gm, ''), () => [labels.commandCopied]);
+  }
+
+  opener.setAttribute('aria-expanded', false);
+
+  return createElement('div', { className: 'interactive-toolbar' }, createElement('div', { className: 'interactive-menu' }, opener, actions), status);
+};
+
+/** @param {HTMLElement} element */
 const makeInteractive = (element) => {
   const code = element.querySelector('code');
   const getOption = (name) => element.className.match(new RegExp(`(?:^|\\s)interactive--${name}(\\S+)`))?.[1];
-  const labels = LABELS[element.closest('[lang]')?.lang.split('-')[0]] ?? LABELS.en;
+  const labels = getLabels(element);
   const packages = getOption('packages--');
   const packagesURL = packages && new URL(`packages/${encodeURIComponent(packages)}.js`, import.meta.url).href;
   const isEndpoint = element.classList.contains('interactive--endpoint');
   const id = isEndpoint && globalThis.crypto.randomUUID?.();
 
   const button = createElement('button', { type: 'button', className: 'interactive-run' }, code.dataset.label ?? labels.run);
-  const toolbar = createElement('div', { className: 'interactive-toolbar' }, button);
   const log = createElement('pre', { className: 'interactive-console', role: 'log', ariaLabel: labels.console });
 
   /** @type {Worker|undefined} */
@@ -215,7 +291,7 @@ const makeInteractive = (element) => {
     });
   };
 
-  /** @returns {Promise<Blob>} */
+  /** @returns {Promise<string>} */
   const getWorker = async () => {
     const source = ensureListening(getSource(code));
     const response = packagesURL && await fetch(packagesURL);
@@ -227,27 +303,13 @@ const makeInteractive = (element) => {
       port = await listening.promise;
     }
 
-    return new Blob(
-      [toCloudflare(source, { port, packages: response?.ok ? await response.text() : undefined })],
-      { type: 'text/plain' }
-    );
+    return toCloudflare(source, { port, packages: response?.ok ? await response.text() : undefined });
   };
 
-  if (isEndpoint) {
-    const copied = createElement('span', { role: 'status' });
-    const copy = createElement('button', {
-      type: 'button',
-      // Safari refuses to copy after having waited for something, unless the clipboard waits too
-      onclick: () => navigator.clipboard.write([new ClipboardItem({ 'text/plain': getWorker() })]).then(
-        () => copied.textContent = labels.copied,
-        () => copied.textContent = labels.notCopied
-      )
-    }, labels.copy);
-
-    toolbar.append(copy, createElement('a', { href: PLAYGROUND, target: '_blank', rel: 'noopener' }, labels.open), copied);
-  }
+  const toolbar = createToolbar(element, { getWorker: isEndpoint ? getWorker : undefined });
 
   button.addEventListener('click', run);
+  toolbar.append(button);
   element.append(toolbar);
 
   try {
@@ -275,4 +337,23 @@ const makeInteractive = (element) => {
 };
 
 document.querySelectorAll('.interactive--javascript').forEach(makeInteractive);
+// The examples which a browser cannot execute
+document.querySelectorAll('.interactive:not(.interactive--javascript)').forEach(element => element.append(createToolbar(element, {})));
+
+// Like any menu, it is closed by clicking elsewhere, or with the Escape key
+const getOpeners = () => [...document.querySelectorAll('.interactive-menu > [aria-expanded="true"]')];
+
+document.addEventListener('click', ({ target }) => {
+  getOpeners().filter(opener => !opener.parentNode.contains(target)).forEach(opener => opener.click());
+});
+
+document.addEventListener('keydown', ({ key }) => {
+  if (key === 'Escape') {
+    getOpeners().forEach(opener => {
+      opener.click();
+      opener.focus();
+    });
+  }
+});
+
 document.body.dataset.interactiveRuntime = 'loaded';

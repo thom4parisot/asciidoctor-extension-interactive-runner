@@ -1,30 +1,30 @@
+/* The code and its bar share the same frame. Selectors are specific enough to override the ones of themes */
+.listingblock.interactive > .title {
+  margin-bottom: .35em;
+}
+
+.listingblock.interactive > .content {
+  border: 1px solid #cfcfcf;
+}
+
+.listingblock.interactive > .content > pre {
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+  padding: .75em 1em;
+}
+
 .interactive code[contenteditable] {
   /* Firefox does not move the cursor properly in inline elements */
   display: block;
 }
 
-.interactive code[contenteditable]:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
+.interactive code[contenteditable]:focus {
+  outline: 0;
 }
 
-.interactive-toolbar {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5em 1em;
-  margin: .5em 0;
-}
-
-.interactive-toolbar button {
-  background-color: #fcfcfc;
-  border: 1px solid #0a7a1c;
-  border-radius: 1px;
-  color: #0a7a1c;
-  cursor: pointer;
-  font: inherit;
-  font-weight: bold;
-  padding: .5em 1em;
+.listingblock.interactive > .content:focus-within {
+  border-color: #0a7a1c;
 }
 
 .interactive-value {
@@ -43,20 +43,138 @@
   color: #b3141d;
 }
 
-pre.interactive-console {
-  border-left: 3px solid #0a7a1c;
-  margin: .5em 0;
+.interactive-toolbar {
+  align-items: stretch;
+  background-color: #f3f3f3;
+  border: 1px solid #cfcfcf;
+  border-top: 0;
+  color: #444;
+  display: flex;
+  font: .875rem/1.4 system-ui, sans-serif;
+}
+
+.interactive-toolbar button {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-sizing: border-box;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  margin: 0;
+  padding: .5em 1em;
+}
+
+.interactive-toolbar :focus-visible {
+  outline: 2px solid #0a7a1c;
+  outline-offset: -2px;
+}
+
+.interactive-toolbar .interactive-run {
+  background-color: #0a7a1c;
+  color: #fff;
+  font-weight: bold;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.interactive-toolbar .interactive-run:hover {
+  background-color: #086317;
+}
+
+.interactive-toolbar .interactive-run:focus-visible {
+  outline-color: #fff;
+}
+
+.interactive-status {
+  padding: .5em 1em;
+}
+
+.interactive-status:empty {
+  display: none;
+}
+
+@media (max-width: 40em) {
+  .interactive-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .interactive-status {
+    border-top: 1px solid #cfcfcf;
+    flex-basis: 100%;
+    order: 1;
+  }
+}
+
+.interactive-menu {
+  border-right: 1px solid #cfcfcf;
+  position: relative;
+}
+
+.interactive-menu > button {
+  height: 100%;
+  white-space: nowrap;
+}
+
+.interactive-menu > button::after {
+  border: .3em solid transparent;
+  border-top-color: currentColor;
+  content: '';
+  display: inline-block;
+  margin-left: .5em;
+  vertical-align: -.15em;
+}
+
+.interactive-actions {
+  background-color: #fff;
+  border: 1px solid #cfcfcf;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .15);
+  left: -1px;
+  min-width: 100%;
+  position: absolute;
+  top: 100%;
+  z-index: 1;
+}
+
+.interactive-actions button {
+  display: block;
+  text-align: left;
+  white-space: nowrap;
+  width: 100%;
+}
+
+.interactive-menu button:hover {
+  background-color: #e6e6e6;
+}
+
+.listingblock.interactive > pre.interactive-console {
+  background-color: #fff;
+  border: 1px solid #cfcfcf;
+  border-radius: 0;
+  border-top: 0;
+  color: #1a1a1a;
+  font-size: .875em;
+  margin: 0;
   max-height: 20em;
   overflow: auto;
-  padding: .5em 1em;
+  padding: .75em 1em;
   white-space: pre-wrap;
 }
 
 .interactive-preview {
   background-color: #fff;
-  border: 1px solid #767676;
+  border: 1px solid #cfcfcf;
+  border-top: 0;
   box-sizing: border-box;
+  display: block;
   height: 10em;
   resize: vertical;
   width: 100%;
+}
+
+/* The bar copies it */
+@media (scripting: enabled) {
+  .interactive-command {
+    display: none;
+  }
 }

@@ -34,9 +34,11 @@ console.log(camelCase('get content'));  // <1>
 <1> Now you can see the output of this line in the browser.
 ```
 
-The console is displayed below the code when it is executed, and values are also displayed next to the line which outputs them. Readers can change the code, and run it again.
+A bar is displayed below the code. Its button executes the code, whose console is displayed below. Values are also displayed next to the line which outputs them. Readers can change the code, and run it again.
 
-Listings which rely on something a web browser cannot do, such as `child_process`, are not made interactive. The conversion warns about them.
+The menu of the bar is about trying the code elsewhere: copy it, copy [the command which executes it](#terminal), or [try it with Cloudflare](#http-servers).
+
+Listings which rely on something a web browser cannot do, such as `child_process`, do not have the button to execute them. The conversion warns about them.
 
 ## npm packages
 
@@ -65,11 +67,11 @@ server.listen(4000);
 
 If the code does not call `listen()`, name the variable `server`, or assign a `(request, response)` function to `module.exports`.
 
-Readers can also copy the code as a [Cloudflare Worker][], and paste it in the [Cloudflare playground][]. The npm packages are part of what is copied.
+The menu also copies the code as a [Cloudflare Worker][], and opens the [Cloudflare playground][] to paste it. The npm packages are part of what is copied.
 
 ## Terminal
 
-The `runner-command` attribute displays how to execute the example with Node, below the code. It applies to every `%interactive` listing whose title is the path of a file, including those which a web browser cannot run, and to every output format.
+The `runner-command` attribute tells how to execute the example with Node. It applies to every `%interactive` listing whose title is the path of a file, including those which a web browser cannot run. The command is copied from the menu of the bar in HTML, and displayed below the code in the other formats.
 
 ```js
 asciidoctor.convertFile('path/to/content.adoc', {
@@ -103,7 +105,7 @@ This creates an `interactive-runner` directory next to `content.html`. **Publish
 | --- | --- | --- |
 | `runner-assetsdir` | `interactive-runner` | Where the browser files are, relative to the HTML document. Several documents can share them (eg: `../interactive-runner`). |
 | `runner-outdir` | the directory of the HTML document | Where the HTML document is saved, relative to the Asciidoc document. Only required with `asciidoctor.convert()`, which does not know about it. |
-| `runner-command` | | The command to display below the examples, see [Terminal](#terminal). |
+| `runner-command` | | The command which executes an example, see [Terminal](#terminal). |
 | `runner-node` | the version of Node converting the document | What `process.version` displays. The code is always executed by the JavaScript engine of the web browser. |
 
 # Limitations

@@ -216,8 +216,8 @@ try {
   // Things which cannot work are said at conversion time
   convertFile(`${listing(`require('not-installed')`)}\n[source%interactive,javascript]\n----\nrequire('tls')\n----\n`);
   const [unsupported, notInstalled, ...others] = getWarnings();
-  match(unsupported, /is not interactive, as tls cannot run in a web browser/);
-  assert.strictEqual(readFileSync(join(directory, 'document.html'), 'utf8').match(/class="listingblock interactive /g).length, 1);
+  match(unsupported, /cannot be executed, as tls cannot run in a web browser/);
+  assert.strictEqual(readFileSync(join(directory, 'document.html'), 'utf8').match(/class="listingblock interactive interactive--javascript /g).length, 1);
   match(notInstalled, /cannot bundle not-installed \(Could not resolve "not-installed"/);
   assert.deepStrictEqual(others, []);
 
