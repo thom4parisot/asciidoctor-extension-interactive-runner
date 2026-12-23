@@ -1,15 +1,16 @@
 import { formatWithOptions, inspect } from 'node-inspect-extracted';
 import polyfills from 'runner:modules';
 
-const AsyncFunction = (async () => {}).constructor;
 const DIRECTORY = '/home/example';
 const FILENAME = `${DIRECTORY}/index.js`;
-
-// new Function() prepends two lines to the code it receives
-const HEADER_LINES = 2;
+const RUNTIME_URLS = [location.href, new URL('.', import.meta.url).href];
 const MAX_OUTPUTS = 1000;
 const UNAVAILABLE = /^(child_process|cluster|crypto|dgram|dns|http2|inspector|repl|tls|v8|worker_threads)(\/|$)/;
 
+// Chromium only keeps 10 of them, and hides the example when packages are involved
+Error.stackTraceLimit = 100;
+
+let exampleURL = '';
 let sent = 0;
 
 /** @param {{ text: string, error?: boolean, line?: number|null }} output */
@@ -31,10 +32,22 @@ const send = (output) => {
  * @param {string} [stack]
  * @returns {number|null}
  */
-const getLine = (stack = new Error().stack) => {
-  const [, line] = stack?.match(/index\.js:(\d+)|Function:(\d+)/)?.filter(Boolean) ?? [];
+const getLine = (stack = new Error().stack ?? '') => {
+  const index = exampleURL ? stack.indexOf(exampleURL) : -1;
 
-  return line > HEADER_LINES ? line - HEADER_LINES : null;
+  return index === -1 ? null : parseInt(stack.slice(index + exampleURL.length + 1), 10) || null;
+};
+
+/**
+ * @param {unknown[]} args
+ * @returns {string} What Node displays, without the stack frames of this runtime
+ */
+const format = (...args) => {
+  const text = formatWithOptions({}, ...args);
+
+  return exampleURL && text.includes(exampleURL)
+    ? text.split('\n').filter(line => !RUNTIME_URLS.some(url => line.includes(url))).join('\n').replaceAll(exampleURL, FILENAME)
+    : text;
 };
 
 /** @param {unknown} error */
@@ -50,7 +63,7 @@ const fail = (error) => {
 
 for (const [names, error] of [[['log', 'info', 'debug', 'dir', 'table'], false], [['warn', 'error', 'trace'], true]]) {
   for (const name of names) {
-    console[name] = (...args) => send({ error, line: getLine(), text: formatWithOptions({}, ...args) });
+    console[name] = (...args) => send({ error, line: getLine(), text: format(...args) });
   }
 }
 
@@ -80,6 +93,31 @@ const importToRequire = (source) => source
 
     return `const ${targets.filter(Boolean).join(', ')};`;
   });
+
+/**
+ * Safari tells the line numbers of a script which has a URL, but not those of `new Function()`.
+ *
+ * @param {string} code
+ * @returns {Function}
+ */
+const compile = (code) => {
+  const wrapper = `self.example = async function (require, module, exports, __filename, __dirname) {${code}\n}`;
+
+  exampleURL = URL.createObjectURL(new Blob([wrapper], { type: 'text/javascript' }));
+
+  try {
+    importScripts(exampleURL);
+  }
+  catch (error) {
+    // Chromium tells that `importScripts()` failed, which is none of the business of the reader
+    throw new SyntaxError(error.message.replace(/^Failed to execute .+?: /, ''));
+  }
+
+  const { example } = self;
+  delete self.example;
+
+  return example;
+};
 
 /** @param {string} source */
 const listRequired = (source) => new Set(
@@ -222,8 +260,7 @@ export const run = async ({ source, version, packages = '' }) => {
       Object.defineProperties(modules, Object.getOwnPropertyDescriptors(bundle.exports));
     }
 
-    await new AsyncFunction('require', 'module', 'exports', '__filename', '__dirname', `${code}\n//# sourceURL=index.js`)
-      .call(module.exports, require, module, module.exports, FILENAME, DIRECTORY);
+    await compile(code).call(module.exports, require, module, module.exports, FILENAME, DIRECTORY);
   }
   catch (error) {
     fail(error);

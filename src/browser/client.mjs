@@ -204,7 +204,7 @@ const makeInteractive = (element) => {
 
     const source = getSource(code);
 
-    worker = new Worker(new URL('worker.js', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('worker.js', import.meta.url));
     worker.onerror = ({ message }) => display({ text: message ?? 'Worker error', error: true, line: null });
     worker.onmessage = ({ data }) => {
       if (data.type === 'output') {

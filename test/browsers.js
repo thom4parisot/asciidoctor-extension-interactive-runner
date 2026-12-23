@@ -61,7 +61,7 @@ const tests = {
   },
 
   async syntax (example) {
-    await example.locator('.interactive-console', { hasText: 'SyntaxError' }).waitFor();
+    await example.locator('.interactive-console', { hasText: /^SyntaxError: (?!Failed)/ }).waitFor();
   },
 
   async silent (example, page) {

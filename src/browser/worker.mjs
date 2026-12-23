@@ -1,13 +1,13 @@
-import { run } from './runtime.mjs';
+// This is a classic worker, as `importScripts()` does not exist in the others: no static import here.
 
 const load = async (url) => {
   const response = await fetch(url);
   return response.ok ? response.text() : '';
 };
 
-const respond = async ({ port, url, method, headers, body }) => {
+const respond = async ({ port, url, ...options }) => {
   const { handle } = await import('./http.mjs');
-  const response = await handle(port, new Request(`http://localhost:${port}${url}`, { method, headers, body }));
+  const response = await handle(port, url, options);
 
   return {
     status: response.status,
@@ -22,6 +22,11 @@ addEventListener('message', async ({ data, ports: [reply] }) => {
     return reply.postMessage(await respond(data));
   }
 
-  await run({ ...data, packages: data.packages && await load(data.packages) });
+  const [{ run }, packages] = await Promise.all([
+    import('./runtime.mjs'),
+    data.packages && load(data.packages)
+  ]);
+
+  await run({ ...data, packages });
   postMessage({ type: 'done' });
 });

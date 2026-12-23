@@ -67,14 +67,22 @@ export const createHttp = (onListening) => {
 
 /**
  * @param {number} port
- * @param {Request} request
+ * @param {string} url
+ * @param {{ method: string, headers: [string, string][], body?: ArrayBuffer }} options
  * @returns {Promise<Response>}
  */
-export const handle = async (port, request) => {
+export const handle = async (port, url, options) => {
   const server = servers.get(port);
 
   if (!server) {
     return new Response(`Nothing listens on port ${port}.`, { status: 502 });
+  }
+
+  const request = new Request(`http://localhost:${port}${url}`, options);
+
+  // fetch-to-node reads the body as a stream, which Firefox only provides with responses
+  if (options.body && !request.body) {
+    Object.defineProperty(request, 'body', { value: new Response(options.body).body });
   }
 
   const { req, res } = toReqRes(request);
