@@ -1,10 +1,25 @@
 'use strict';
 
 const assert = require('assert');
+const {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} = require('fs');
+const {tmpdir} = require('os');
+const {join} = require('path');
 const asciidoctor = require('@asciidoctor/core')();
 const runnerExtension = require('./index.js');
 
+const {listDependencies} = require('./src/packages.js');
+
 runnerExtension.register(asciidoctor.Extensions);
+
+let logger;
+
+const resetWarnings = () => {
+  logger = asciidoctor.MemoryLogger.create();
+  asciidoctor.LoggerManager.setLogger(logger);
+};
+resetWarnings();
+
+const getWarnings = () => logger.getMessages().map(message => message.getText());
 
 const options = {
   header_footer: true,
@@ -23,7 +38,7 @@ console.log('Hello')
 var output = asciidoctor.convert(source, options);
 assert.ok(output.match(/<div class="listingblock interactive interactive--javascript interactive--runtime--node-v\d+">/))
 assert.ok(output.match('<style type="text/css" class="extension-interactive-runner">'))
-assert.ok(output.match('<script class="extension-interactive-runner">'))
+assert.ok(output.match('<script class="extension-interactive-runner" type="module" src="interactive-runner/client.js">'))
 
 var source = `= Document
 :runner-node: v9
@@ -51,7 +66,7 @@ server.listen(4000);
 `;
 
 var output = asciidoctor.convert(source, options);
-assert.ok(output.match(/<div class="listingblock interactive interactive--javascript interactive--runtime--node-v\d+ interactive--endpoint">/))
+assert.ok(output.match(/<div class="listingblock interactive interactive--javascript interactive--runtime--node-v\d+ interactive--endpoint interactive--packages--micro\+pokemon">/))
 
 // %endpoint without %interactive does not work (why? Good question)
 // it's a design thiny that can be revisited
@@ -82,7 +97,7 @@ console.log('Hello')
 var output = asciidoctor.convert(source, options);
 assert.ok(output.match(/<div class="listingblock">/))
 assert.ok(!output.match('<style type="text/css" class="extension-interactive-runner">'))
-assert.ok(!output.match('<script class="extension-interactive-runner">'))
+assert.ok(!output.match('<script class="extension-interactive-runner"'))
 
 
 var source = `= Document
@@ -99,4 +114,72 @@ node_js:
 var output = asciidoctor.convert(source, options);
 assert.ok(output.match(/<div class="listingblock">/))
 assert.ok(!output.match('<style type="text/css" class="extension-interactive-runner">'))
-assert.ok(!output.match('<script class="extension-interactive-runner">'))
+assert.ok(!output.match('<script class="extension-interactive-runner"'))
+
+// Dependencies
+
+assert.deepStrictEqual(listDependencies(`
+import fp, {camelCase} from 'lodash/fp';
+import * as path from "node:path";
+import '@scope/setup';
+const {readFile} = require('fs/promises');
+const {exec} = require( 'child_process' );
+const local = require('./local.js');
+const _ = require('lodash/fp');
+`), {
+  packages: ['@scope/setup', 'lodash/fp'],
+  unsupported: ['child_process'],
+});
+
+// Files next to the HTML document
+
+const directory = mkdtempSync(join(tmpdir(), 'interactive-runner-'));
+const input = join(directory, 'document.adoc');
+const convertFile = (content, options) => {
+  writeFileSync(input, content);
+  resetWarnings();
+  asciidoctor.convertFile(input, { backend: 'html5', ...options });
+};
+
+try {
+  const listing = (code) => `= Document\n\n[source%interactive,javascript]\n----\n${code}\n----\n`;
+
+  // Without an output directory (nor `safe`), the HTML document is a sibling of the Asciidoc document
+  convertFile(listing(`console.log('Hello')`));
+  assert.deepStrictEqual(getWarnings(), []);
+  assert.ok(existsSync(join(directory, 'document.html')));
+  ['client.js', 'worker.js', 'sw.js'].forEach(file => {
+    assert.ok(existsSync(join(directory, 'interactive-runner', file)), file);
+  });
+
+  // Several documents can share the same files
+  const to_dir = join(directory, 'out', 'chapter');
+  convertFile(listing(`console.log('Hello')`), { to_dir, mkdirs: true, safe: 'unsafe', attributes: { 'runner-assetsdir': '../runner' } });
+  assert.deepStrictEqual(getWarnings(), []);
+  assert.ok(existsSync(join(directory, 'out', 'runner', 'client.js')));
+  assert.ok(readFileSync(join(to_dir, 'document.html'), 'utf8').includes('src="../runner/client.js"'));
+
+  // npm packages are looked up from the Asciidoc document, or its base directory
+  convertFile(listing(`require('micro')`), { base_dir: __dirname, safe: 'unsafe' });
+  assert.deepStrictEqual(getWarnings(), []);
+  assert.ok(existsSync(join(directory, 'interactive-runner', 'packages', 'micro.js')));
+
+  // Things which cannot work are said at conversion time
+  convertFile(listing(`require('not-installed'); require('child_process')`));
+  const [unsupported, notInstalled, ...others] = getWarnings();
+  assert.match(unsupported, /'child_process' cannot run in a web browser/);
+  assert.match(notInstalled, /cannot bundle not-installed \(Could not resolve "not-installed"/);
+  assert.deepStrictEqual(others, []);
+
+  resetWarnings();
+  asciidoctor.convert(listing(`console.log('Hello')`), options);
+  assert.match(getWarnings().pop(), /set the `runner-outdir` attribute/);
+
+  resetWarnings();
+  asciidoctor.convert(listing(`console.log('Hello')`), { ...options, attributes: { 'runner-outdir': join(directory, 'from-string') } });
+  assert.deepStrictEqual(getWarnings(), []);
+  assert.ok(existsSync(join(directory, 'from-string', 'interactive-runner', 'client.js')));
+}
+finally {
+  rmSync(directory, { recursive: true });
+}

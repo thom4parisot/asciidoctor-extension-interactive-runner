@@ -1,17 +1,19 @@
 # Asciidoctor Interactive Runner [![.github/workflows/test.yml](https://github.com/thom4parisot/asciidoctor-extension-interactive-runner/actions/workflows/test.yml/badge.svg)](https://github.com/thom4parisot/asciidoctor-extension-interactive-runner/actions/workflows/test.yml)
 
-> Transform static Asciidoc code listings into **interactive playgrounds** in web browsers. Turn them in microservices too!
+> Transform static Asciidoc code listings into **interactive playgrounds** in web browsers. Turn them into microservices too!
 
 Target the code listings with the `%interactive` option and you're almost done!
 
-At the moment, the extension is only compatible with **JavaScript** source code, handled with the [runkit runner][].
+The code runs **in the web browser of the reader**: there is no third-party service, no account, and nothing to host but static files.
 
-![](demo.gif)
+![](demo.png)
+
+At the moment, the extension is only compatible with **JavaScript** source code.
 
 # Install
 
 ```bash
-npm install asciidoctor.js asciidoctor-extension-interactive-runner
+npm install @asciidoctor/core asciidoctor-extension-interactive-runner
 ```
 
 # Usage
@@ -30,37 +32,36 @@ console.log(camelCase('get content'));  // <1>
 <1> Now you can see the output of this line in the browser.
 ```
 
-## Ephemeral microservices, HTTP(S) servers
+Values are displayed next to the line which outputs them. Readers can change the code, and run it again.
 
-The extra option `%endpoint` transforms the interactive code in an ephemeral web service.
+## npm packages
+
+Packages are bundled when the document is converted. Install them next to your Asciidoc document, as you would do to run the example with Node:
+
+```bash
+npm install lodash
+```
+
+## HTTP servers
+
+The extra option `%endpoint` displays what the server responds, below the code. Requests never leave the browser.
 
 ```adoc
 [source%interactive%endpoint,javascript]
 ----
-const micro = require('micro');
+const http = require('http');
+const {serve} = require('micro');
 const {random} = require('pokemon');
 
-const server = micro((req, res) => random());
+const server = http.createServer(serve(() => random()));
 
 server.listen(4000);
 ----
 ```
 
-**Limitation**: you have to name the variable `server` or to make it as the  `module.exports` for this feature to work.
+If the code does not call `listen()`, name the variable `server`, or assign a `(request, response)` function to `module.exports`.
 
-## Specify a Runtime version
-
-You can specify a Node version with the `runner-node` Asciidoc attribute.
-Without specifying it, it is assumed it is the Node version converting the Asciidoc document.
-
-```adoc
-:runner-node: v16
-
-[source%interactive,javascript]
-----
-console.log(process.version);
-----
-```
+Readers can also copy the code as a [Cloudflare Worker][], and paste it in the [Cloudflare playground][] to put it online. This is not available for the examples which rely on npm packages, as the playground does not install them.
 
 ## Asciidoctor Conversion
 
@@ -76,8 +77,36 @@ asciidoctor.convertFile('path/to/content.adoc', {
 })
 ```
 
+This creates an `interactive-runner` directory next to `content.html`. **Publish it along with the document**.
+
+## Attributes
+
+| Attribute | Default | Description |
+| --- | --- | --- |
+| `runner-assetsdir` | `interactive-runner` | Where the browser files are, relative to the HTML document. Several documents can share them (eg: `../interactive-runner`). |
+| `runner-outdir` | the directory of the HTML document | Where the HTML document is saved, relative to the Asciidoc document. Only required with `asciidoctor.convert()`, which does not know about it. |
+| `runner-node` | the version of Node converting the document | What `process.version` displays. The code is always executed by the JavaScript engine of the web browser. |
+
+# Limitations
+
+- The document has to be served over HTTP: browsers refuse to run the code of a page opened from the disk (`file://`). The preview of `%endpoint` requires HTTPS, or `localhost`.
+- Node modules are emulated: `assert`, `buffer`, `events`, `fs` (in memory), `http`, `https`, `net` (servers only), `os`, `path`, `process`, `querystring`, `stream`, `string_decoder`, `timers`, `url`, `util` and `zlib`.
+- Modules which need an operating system, such as `child_process`, do not work. The conversion warns about them.
+- `process.on('exit')` is only called by `process.exit()`.
+- Within a preview, only relative links lead to the server.
+
+# Development
+
+```bash
+npm install
+npm test                                              # conversion
+npm run test:browsers                                 # execution, in Chromium
+BROWSERS=chromium,firefox,webkit npm run test:browsers
+```
+
 # License
 
 [MIT License](LICENSE).
 
-[runkit runner]: https://runkit.com/npm/
+[Cloudflare Worker]: https://developers.cloudflare.com/workers/runtime-apis/nodejs/http/
+[Cloudflare playground]: https://workers.cloudflare.com/playground

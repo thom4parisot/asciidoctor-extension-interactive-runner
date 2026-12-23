@@ -4,20 +4,24 @@
   "description": "Turn static Asciidoc code listings into interactive playgrounds in web browsers.",
   "main": "index.js",
   "scripts": {
-    "test": "node test.js"
+    "build": "node build.js",
+    "prepare": "npm run build",
+    "pretest": "npm run build",
+    "test": "node test.js",
+    "pretest:browsers": "npm run build",
+    "test:browsers": "node test/browsers.js"
   },
   "keywords": [
     "asciidoc",
     "asciidoctor",
     "asciidoctor-extension",
-    "runkit",
     "runner",
     "interactive",
     "learn-by-doing"
   ],
   "author": "Thomas Parisot (https://thom4.net)",
   "engines": {
-    "node": ">=10.0.0"
+    "node": ">=18.0.0"
   },
   "repository": {
     "type": "git",
@@ -28,6 +32,16 @@
   },
   "license": "MIT",
   "devDependencies": {
-    "@asciidoctor/core": "^2.2.6"
+    "@asciidoctor/core": "^2.2.6",
+    "@jspm/core": "^2.1.0",
+    "fetch-to-node": "^2.1.0",
+    "micro": "^10.0.2",
+    "node-inspect-extracted": "^3.3.6",
+    "path-unified": "^0.2.0",
+    "playwright": "^1.63.0",
+    "pokemon": "^3.3.1"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2"
   }
 }

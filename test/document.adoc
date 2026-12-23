@@ -1,0 +1,114 @@
+= Document
+:lang: en
+
+[#values]
+[source%interactive,javascript]
+----
+const names = ['Batman', 'Thor']; // <1>
+console.log(names.length);        // <2>
+console.log({ names, nested: { a: { b: { c: 1 } } } });
+names.forEach(name => {
+  console.log(name);
+});
+console.error('oops');
+----
+<1> An array.
+<2> Its length.
+
+[#order]
+[source%interactive,javascript]
+----
+setTimeout(() => console.log('second'), 10);
+console.log('first');
+null.property;
+----
+
+[#syntax]
+[source%interactive,javascript]
+----
+const a = ;
+----
+
+[#silent]
+[source%interactive,javascript]
+----
+const a = 1;
+----
+
+[#endless]
+[source%interactive,javascript]
+----
+while (true) console.log('again');
+----
+
+[#node]
+[source%interactive,javascript]
+----
+import { readFile } from 'node:fs/promises';
+import path, { win32 as windows } from 'path';
+const os = require('os');
+const { createReadStream } = require('fs');
+
+console.log(path.relative(process.cwd(), __filename));
+console.log(windows.join('tmp', 'index.js'));
+console.log(process.version);
+console.log(JSON.parse(await readFile('./package.json', 'utf8')).name);
+createReadStream('package.json').pipe(process.stdout);
+----
+
+[#unsupported]
+[source%interactive,javascript]
+----
+require('child_process');
+----
+
+[#npm]
+[source%interactive,javascript]
+----
+const {getName} = require('pokemon');
+console.log(getName(25));
+----
+
+[#endpoint]
+[source%interactive%endpoint,javascript]
+----
+const http = require('http');
+const server = http.createServer();
+server.listen(4000, 'localhost');
+
+server.on('request', async (request, response) => {
+  if (request.url === '/main.css') {
+    response.setHeader('Content-Type', 'text/css');
+    return response.end('body { color: blue; }');
+  }
+
+  let body = '';
+  for await (const chunk of request) {
+    body += chunk;
+  }
+
+  response.setHeader('Content-Type', 'text/html; charset=utf-8');
+  response.write('<link rel="stylesheet" href="/main.css">');
+  response.write(`<form method="post" action="form"><button name="a" value="1">send</button></form>`);
+  response.end(`<p>${request.method} ${request.url} ${body}</p>`);
+});
+----
+
+[#endpoint-npm]
+[source%interactive%endpoint,javascript]
+----
+const http = require('http');
+const {serve} = require('micro');
+const {getName} = require('pokemon');
+
+const server = http.createServer(serve(() => getName(25)));
+
+server.listen(4000);
+----
+
+[#endpoint-exports]
+[source%interactive%endpoint,javascript]
+----
+module.exports = (request, response) => response.end(request.url); // <1>
+----
+<1> No server at all.

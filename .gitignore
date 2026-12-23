@@ -1,3 +1,6 @@
+# Browser bundle, see build.js
+dist
+
 # Logs
 logs
 *.log

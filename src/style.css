@@ -1,35 +1,57 @@
-[data-interactive-runtime="loaded"] .interactive--javascript code[data-lang]:before {
+.interactive code[contenteditable]:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.interactive-toolbar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5em 1em;
+  margin: .5em 0;
+}
+
+.interactive-toolbar button {
   background-color: #fcfcfc;
-  border: 1px solid #0c2;
+  border: 1px solid #0a7a1c;
   border-radius: 1px;
-  color: #0c2;
+  color: #0a7a1c;
   cursor: pointer;
-  display: inline-block;
+  font: inherit;
   font-weight: bold;
   padding: .5em 1em;
-  top: -2em;
 }
 
-  [lang="en"] [data-interactive-runtime="loaded"] .interactive--javascript code[data-lang]:before {
-    content: "▶ run code";
-  }
-  [lang="fr"] [data-interactive-runtime="loaded"] .interactive--javascript code[data-lang]:before {
-    content: "▶ voir le résultat";
-  }
-  .interactive--javascript code[data-label]:before {
-    content: attr(data-label);
-  }
-
-.interactive iframe {
-  position: absolute;
-  visibility: hidden;
+.interactive-value {
+  color: #0a7a1c;
+  margin-left: 1.5em;
+  user-select: none;
+  -webkit-user-select: none;
+  white-space: pre-wrap;
 }
 
-.interactive.status--loaded iframe {
-  position: inherit;
-  visibility: visible;
+.interactive-value--block {
+  display: block;
 }
 
-.interactive.status--loading {
-  opacity: .5;
+.interactive--error {
+  color: #b3141d;
+}
+
+pre.interactive-console {
+  border-left: 3px solid #0a7a1c;
+  margin: .5em 0;
+  max-height: 20em;
+  overflow: auto;
+  padding: .5em 1em;
+  white-space: pre-wrap;
+}
+
+.interactive-preview {
+  background-color: #fff;
+  border: 1px solid #767676;
+  box-sizing: border-box;
+  height: 10em;
+  resize: vertical;
+  width: 100%;
 }

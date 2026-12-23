@@ -1,13 +1,14 @@
 'use strict';
 
-const {join} = require('path');
-const {readFileSync} = require('fs');
+const {join, resolve} = require('path');
+const {cpSync, mkdirSync, readFileSync, writeFileSync} = require('fs');
 
-const docinfoFunctions = require('./src/docinfo.js');
+const {bundle, getBundleName, listDependencies} = require('./src/packages.js');
 const css = readFileSync(join(__dirname, 'src', 'style.css')).toString();
 
 // The default version of the runner is based on the version of Node running this code
 const DEFAULT_NODE_VERSION = process.version.split('.').shift();
+const DEFAULT_ASSETS_DIR = 'interactive-runner';
 
 const isInteractive = (type) => {
   return (block) => block.isAttribute('language', type) && block.isOption('interactive');
@@ -19,43 +20,85 @@ const interactiveRunnerTreeProcessor = function(){
     doc.findBy({ context: 'listing' }, isInteractive('javascript'))
       .forEach(block => {
         const nodeVersion = doc.getAttribute('runner-node') || DEFAULT_NODE_VERSION;
+        const {packages, unsupported} = listDependencies(block.getSource());
 
         block.addRole('interactive');
         block.addRole('interactive--javascript');
         block.addRole(`interactive--runtime--node-${nodeVersion}`);
-        block.setAttribute('runtime', 'runkit');
+        block.setAttribute('runtime', 'browser');
 
         if (block.isOption('endpoint')) {
           block.addRole('interactive--endpoint');
         }
+
+        if (packages.length) {
+          block.addRole(`interactive--packages--${getBundleName(packages)}`);
+        }
+
+        unsupported.forEach(name => {
+          doc.getLogger().warn(`interactive-runner: '${name}' cannot run in a web browser`);
+        });
       });
   });
 };
 
+/** @returns {string|undefined} Asciidoctor does not know it when it converts a string */
+function getOutDir (doc) {
+  const outDir = doc.getAttribute('runner-outdir');
+
+  return outDir
+    ? resolve(doc.getBaseDir(), outDir)
+    : doc.getAttribute('outdir') || doc.getOptions().to_dir;
+}
+
+/**
+ * Copies the runtime and the npm packages next to the HTML document.
+ *
+ * @param {string} directory
+ * @param {string[][]} packagesList
+ * @param {{ resolveDir: string, logger: { warn: (message: string) => void } }} options
+ */
+function writeAssets (directory, packagesList, {resolveDir, logger}) {
+  cpSync(join(__dirname, 'dist'), directory, { recursive: true });
+
+  if (packagesList.length) {
+    mkdirSync(join(directory, 'packages'), { recursive: true });
+  }
+
+  new Map(packagesList.map(packages => [getBundleName(packages), packages])).forEach((packages, name) => {
+    try {
+      writeFileSync(join(directory, 'packages', `${name}.js`), bundle(packages, resolveDir));
+    }
+    catch (error) {
+      const reasons = (error.errors || [error]).map(({text, message}) => text || message);
+      logger.warn(`interactive-runner: cannot bundle ${packages.join(', ')} (${reasons.join('; ')})`);
+    }
+  });
+}
+
 const interactiveRunnerDocinfoProcessor = function(){
   const self = this;
   self.process(function(doc){
-    const blocks = doc.findBy({ context: 'listing' }, b => b.isAttribute('runtime', 'runkit'));
+    const blocks = doc.findBy({ context: 'listing' }, b => b.isAttribute('runtime', 'browser'));
 
     if (blocks.length === 0 || doc.backend !== 'html5') {
       return '';
     }
 
+    const logger = doc.getLogger();
+    const assetsDir = doc.getAttribute('runner-assetsdir') || DEFAULT_ASSETS_DIR;
+    const outDir = getOutDir(doc);
+
+    if (outDir) {
+      const packagesList = blocks.map(block => listDependencies(block.getSource()).packages).filter(({length}) => length);
+      writeAssets(resolve(outDir, assetsDir), packagesList, { resolveDir: doc.getBaseDir(), logger });
+    }
+    else {
+      logger.warn('interactive-runner: set the `runner-outdir` attribute to tell where the HTML document is saved');
+    }
+
     return `<style type="text/css" class="extension-interactive-runner">${css}</style>
-<script class="extension-interactive-runner">
-(function(d){
-  document.addEventListener('DOMContentLoaded', function(){
-    const script = d.createElement('script');
-    script.src = 'https://embed.runkit.com/';
-    script.async = true;
-    script.onload = function(){
-      ${docinfoFunctions.map(f => f.toString()).join('\n')}
-      installEvents();
-      document.body.dataset.interactiveRuntime = 'loaded';
-    };
-    document.body.appendChild(script);
-  });
-})(document);</script>`;
+<script class="extension-interactive-runner" type="module" src="${encodeURI(assetsDir)}/client.js"></script>`;
   });
 };
 
