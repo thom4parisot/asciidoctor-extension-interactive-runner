@@ -150,6 +150,26 @@ const tests = {
     );
   },
 
+  async titles (example, page) {
+    // Assistive technologies tell apart the buttons of each example, and announce what happens
+    await example.getByRole('button', { name: 'Run errors/throw.js', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await example.getByRole('alert').getByText('Error: Oops!').waitFor();
+    assert.strictEqual(await example.getByRole('button', { name: 'Run' }).evaluate(button => button === document.activeElement), true);
+    assert.strictEqual(await example.getByRole('log', { name: 'Console errors/throw.js', exact: true }).count(), 1);
+    assert.strictEqual(await example.getByRole('textbox', { name: 'Editable code errors/throw.js', exact: true }).count(), 1);
+    assert.strictEqual(await example.getByRole('status').count(), 1);
+
+    // The keyboard is able to scroll the console
+    await example.locator('code').fill(`for (let i = 0; i < 90; i++) console.log(i);`);
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await example.getByRole('log').getByText('89').waitFor();
+    await page.keyboard.press('Tab');
+    assert.strictEqual(await example.getByRole('log').evaluate(log => log === document.activeElement), true);
+  },
+
   async unsupported (example, page) {
     assert.strictEqual(await example.locator('.interactive-run').count(), 0);
     assert.strictEqual(await example.locator('[contenteditable]').count(), 0);

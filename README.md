@@ -108,6 +108,22 @@ This creates an `interactive-runner` directory next to `content.html`. **Publish
 | `runner-command` | | The command which executes an example, see [Terminal](#terminal). |
 | `runner-node` | the version of Node converting the document | What `process.version` displays. The code is always executed by the JavaScript engine of the web browser. |
 
+## Colors
+
+The colors follow the [`color-scheme`](https://developer.mozilla.org/docs/Web/CSS/color-scheme) of the document (light or dark), and `prefers-contrast`. A theme can change them:
+
+```css
+.interactive {
+  --interactive-background: white;  /* console, menu */
+  --interactive-bar: whitesmoke;
+  --interactive-text: black;
+  --interactive-border: dimgray;
+  --interactive-accent: darkgreen;  /* button, focus, and values within the code */
+  --interactive-accent-text: white;
+  --interactive-error: darkred;
+}
+```
+
 # Limitations
 
 The extension is tested with Chromium, Firefox, and WebKit (Safari).

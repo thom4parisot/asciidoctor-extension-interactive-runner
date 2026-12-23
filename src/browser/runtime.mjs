@@ -24,7 +24,7 @@ const flush = () => {
   }
 };
 
-/** @param {{ text?: string, error?: boolean, line?: number|null }} output */
+/** @param {{ text?: string, error?: boolean, alert?: boolean, line?: number|null }} output */
 const send = (output) => {
   sent++;
 
@@ -119,7 +119,7 @@ const fail = (error) => {
   const isError = error instanceof Error;
 
   send({
-    error: true,
+    error: true, alert: true,
     line: isError ? getLine(error.stack) : null,
     text: isError ? `${error.name}: ${error.message}` : `Uncaught ${inspect(error)}`
   });

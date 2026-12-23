@@ -2,7 +2,7 @@ import { ensureListening, findPort, PLAYGROUND, toCloudflare } from './endpoint.
 
 const LABELS = {
   en: {
-    run: '▶ Run',
+    run: 'Run',
     code: 'Editable code',
     console: 'Console',
     overflow: 'Stopped: too many outputs.',
@@ -18,7 +18,7 @@ const LABELS = {
     notCopied: 'The browser refused to copy.',
   },
   fr: {
-    run: '▶ Exécuter',
+    run: 'Exécuter',
     code: 'Code modifiable',
     console: 'Console',
     overflow: 'Arrêté : trop de sorties.',
@@ -126,6 +126,15 @@ const moveCursorIntoText = (code) => {
 const getLabels = (element) => LABELS[element.closest('[lang]')?.lang.split('-')[0]] ?? LABELS.en;
 
 /**
+ * Buttons have the same text from one example to another: the title tells them apart.
+ *
+ * @param {HTMLElement} element
+ * @param {string} label
+ * @returns {string} What assistive technologies call it
+ */
+const getName = (element, label) => [label, element.querySelector('.title')?.textContent].filter(Boolean).join(' ');
+
+/**
  * The bar below the code: what to do with it elsewhere on the left, and what to do with it here on the right.
  *
  * @param {HTMLElement} element
@@ -136,7 +145,7 @@ const createToolbar = (element, { getWorker }) => {
   const command = element.nextElementSibling?.matches('.interactive-command') && element.nextElementSibling.querySelector('pre').textContent;
   const status = createElement('span', { className: 'interactive-status', role: 'status' });
   const actions = createElement('div', { className: 'interactive-actions', hidden: true });
-  const opener = createElement('button', { type: 'button', onclick: () => toggle() }, labels.elsewhere);
+  const opener = createElement('button', { type: 'button', onclick: () => toggle(), ariaLabel: getName(element, labels.elsewhere) }, labels.elsewhere);
 
   const toggle = () => {
     actions.hidden = !actions.hidden;
@@ -161,7 +170,7 @@ const createToolbar = (element, { getWorker }) => {
         status.replaceChildren(...onCopied());
       }
       catch {
-        status.textContent = labels.notCopied;
+        status.replaceChildren(createElement('span', { className: 'interactive--error', role: 'alert' }, labels.notCopied));
       }
     };
 
@@ -202,8 +211,8 @@ const makeInteractive = (element) => {
   const isEndpoint = element.classList.contains('interactive--endpoint');
   const id = isEndpoint && globalThis.crypto.randomUUID?.();
 
-  const button = createElement('button', { type: 'button', className: 'interactive-run' }, code.dataset.label ?? labels.run);
-  const log = createElement('pre', { className: 'interactive-console', role: 'log', ariaLabel: labels.console });
+  const button = createElement('button', { type: 'button', className: 'interactive-run', ariaLabel: getName(element, labels.run) }, labels.run);
+  const log = createElement('pre', { className: 'interactive-console', role: 'log', ariaLabel: getName(element, labels.console) });
 
   /** @type {Worker|undefined} */
   let worker;
@@ -219,9 +228,14 @@ const makeInteractive = (element) => {
     values = undefined;
   };
 
-  /** @param {{ text: string, error: boolean, line: number|null }} output */
-  const display = ({ text, error, line }) => {
-    log.append(createElement('samp', { className: error ? 'interactive--error' : '' }, `${text}\n`));
+  /** @param {{ text: string, error: boolean, alert?: boolean, line: number|null }} output */
+  const display = ({ text, error, alert, line }) => {
+    log.append(createElement('samp', { className: error ? 'interactive--error' : '', role: alert ? 'alert' : null }, `${text}\n`));
+
+    // Otherwise, Safari does not let the keyboard scroll it
+    if (log.scrollHeight > log.clientHeight) {
+      log.tabIndex = 0;
+    }
 
     if (line === null || !values) {
       return;
@@ -239,7 +253,7 @@ const makeInteractive = (element) => {
   /** @param {number} port */
   const preview = async (port) => {
     if (!id || !navigator.serviceWorker) {
-      return display({ text: labels.noPreview, error: true, line: null });
+      return display({ text: labels.noPreview, error: true, alert: true, line: null });
     }
 
     const current = worker;
@@ -248,7 +262,7 @@ const makeInteractive = (element) => {
     // The code may have been executed again in the meantime
     if (current === worker) {
       servers.set(id, (request, reply) => current.postMessage({ ...request, type: 'request', port }, [reply]));
-      frame = createElement('iframe', { className: 'interactive-preview', title: labels.preview });
+      frame = createElement('iframe', { className: 'interactive-preview', title: getName(element, labels.preview) });
       frame.src = new URL(`preview/${id}/`, import.meta.url);
       log.after(frame);
     }
@@ -263,6 +277,7 @@ const makeInteractive = (element) => {
     // Not while the code is being edited: Safari would lose the position of the cursor
     code.normalize();
     log.replaceChildren();
+    log.removeAttribute('tabindex');
     toolbar.after(log);
 
     values = new Map();
@@ -270,14 +285,14 @@ const makeInteractive = (element) => {
     listening.promise = new Promise(resolve => listening.resolve = resolve);
 
     worker = new Worker(new URL('worker.js', import.meta.url));
-    worker.onerror = ({ message }) => display({ text: message ?? 'Worker error', error: true, line: null });
+    worker.onerror = ({ message }) => display({ text: message ?? 'Worker error', error: true, alert: true, line: null });
     worker.onmessage = ({ data }) => {
       if (data.type === 'output') {
         display({ error: false, ...data });
       }
       else if (data.type === 'overflow') {
         worker.terminate();
-        display({ text: labels.overflow, error: true, line: null });
+        display({ text: labels.overflow, error: true, alert: true, line: null });
       }
       else if (data.type === 'listening' && isEndpoint) {
         listening.resolve(data.port);
@@ -318,7 +333,7 @@ const makeInteractive = (element) => {
     code.spellcheck = false;
     code.role = 'textbox';
     code.ariaMultiLine = 'true';
-    code.ariaLabel = labels.code;
+    code.ariaLabel = getName(element, labels.code);
     // Values are out of date as soon as the code changes.
     // Firefox does not move the cursor properly around them, hence `keydown`
     for (const name of ['keydown', 'beforeinput']) {

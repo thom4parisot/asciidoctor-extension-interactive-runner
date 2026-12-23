@@ -75,6 +75,13 @@ console.log(JSON.parse(await readFile('./package.json', 'utf8')).name);
 createReadStream('package.json').pipe(process.stdout);
 ----
 
+[#titles]
+[source%interactive,javascript]
+.errors/throw.js
+----
+throw new Error('Oops!');
+----
+
 [#unsupported]
 [source%interactive,javascript]
 .child_process/ls.js
