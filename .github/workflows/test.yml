@@ -23,4 +23,4 @@ jobs:
       with:
         node-version: 10
     - name: conversion with Node 10
-      run: node test.js
+      run: npm test
