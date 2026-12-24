@@ -34,7 +34,7 @@ console.log(camelCase('get content'));  // <1>
 <1> Now you can see the output of this line in the browser.
 ```
 
-A bar is displayed below the code. Its button executes the code, whose console is displayed below. Readers can change the code, and run it again.
+A bar is displayed below the code. Its button executes the code, whose console is displayed below. An example which does not use the console displays its value, as the prompt of Node does. Readers can change the code, and run it again.
 
 Another button copies the code. The arrow next to it displays the other actions, if any: copy [the command which executes the example](#terminal), or [try it with Cloudflare](#http-servers).
 

@@ -82,7 +82,7 @@ const normalizeStack = (error) => {
  * @returns {Promise<string>}
  */
 const formatPromise = (promise) => Promise.race([
-  promise.then(value => `Promise { ${format('%O', value)} }`, error => `Promise { <rejected> ${format('%O', error)} }`),
+  promise.then(value => `Promise { ${inspect(value, { depth: 1 })} }`, error => `Promise { <rejected> ${inspect(error, { depth: 1 })} }`),
   Promise.resolve().then(() => PENDING)
 ]).then(text => text === PENDING ? 'Promise { <pending> }' : text);
 
@@ -188,6 +188,20 @@ const compile = (source) => {
   return example;
 };
 
+// The value of a code is the one of its last expression. Like the prompt of Node, try an object before a block
+const EVALUATE = `
+  const source = arguments[5];
+
+  if (/^\\s*{/.test(source) && !/;\\s*$/.test(source)) {
+    try {
+      return eval('(' + source + '\\n)');
+    }
+    catch {}
+  }
+
+  return eval(source);
+`;
+
 addEventListener('message', async ({ data: { source, packages } }) => {
   try {
     if (packages) {
@@ -196,7 +210,15 @@ addEventListener('message', async ({ data: { source, packages } }) => {
 
     const module = { exports: {}, id: '.', filename: FILENAME };
     require.main = module;
-    compile(source).call(module.exports, require, module, module.exports, FILENAME, DIRECTORY);
+
+    // An example which does not use the console displays its value, as the prompt of Node does
+    const hasValue = !/\bconsole\b/.test(source);
+    const value = compile(hasValue ? EVALUATE : source).call(module.exports, require, module, module.exports, FILENAME, DIRECTORY, source);
+
+    // To look at a promise would hide that its rejection is not caught
+    if (hasValue && value !== 'use strict' && !(value instanceof Promise)) {
+      send({ text: inspect(value) });
+    }
   }
   catch (error) {
     fail(error);

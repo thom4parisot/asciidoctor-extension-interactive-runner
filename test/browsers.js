@@ -104,10 +104,30 @@ const tests = {
     assert.strictEqual(uncaught, 'Error: Not caught\n');
   },
 
-  async silent (example, page) {
-    // The console is always there when the code is executed
-    await example.getByRole('log').waitFor({ state: 'attached' });
+  // Like the prompt of Node, an example which does not use the console displays its value
+  async object (example) {
+    await example.getByRole('log').getByText('title').waitFor();
+    assert.strictEqual(await example.getByRole('log').textContent(), `{ title: 'Node.js', published: true }\n`);
+
+    for (const [code, value] of [[`3\n12.3`, '12.3'], [`'Node.js'`, `'Node.js'`], ['let a = 1;\na = 2;', '2'], ['{ let a = 3; a }', '3'], ['undefined', 'undefined'], ['const a = 1;\na = 2;', /^TypeError: /]]) {
+      await example.locator('code').fill(code);
+      await example.locator('.interactive-run').click();
+      await example.getByRole('log').getByText(value).waitFor();
+    }
+
+    await example.locator('code').fill(`'use strict';\nconst a = 1;`);
+    await example.locator('.interactive-run').click();
+    await example.page().waitForTimeout(300);
     assert.strictEqual(await example.getByRole('log').textContent(), '');
+  },
+
+  async rejection (example) {
+    await example.getByRole('alert').waitFor();
+    assert.strictEqual(await example.getByRole('log').textContent(), 'Error: Not caught\n');
+  },
+
+  async silent (example, page) {
+    await example.getByRole('log').getByText('undefined').waitFor();
 
     // The code can be changed, and executed again
     await example.locator('code').click();
@@ -197,7 +217,7 @@ const tests = {
     await example.getByRole('log').filter({ hasText: 'after' }).waitFor();
     assert.strictEqual(
       await example.getByRole('log').textContent(),
-      `Promise { 'kept' }\nPromise { <pending> } 1\nafter\n`
+      `Promise { [ 'kept' ] }\nPromise { <pending> } 1\nafter\n`
     );
   },
 

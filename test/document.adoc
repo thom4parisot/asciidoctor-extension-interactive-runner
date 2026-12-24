@@ -74,6 +74,21 @@ console.log(path.win32.join('tmp', 'index.js'));
 console.log(path.resolve('index.js') === __filename);
 ----
 
+[#object]
+[source%interactive,javascript]
+----
+{
+  title: 'Node.js',
+  published: true
+}
+----
+
+[#rejection]
+[source%interactive,javascript]
+----
+Promise.resolve().then(() => { throw new Error('Not caught'); });
+----
+
 [#titles]
 [source%interactive,javascript]
 .errors/throw.js
@@ -110,7 +125,7 @@ console.log('not executed');
 [#promises]
 [source%interactive,javascript]
 ----
-const p = new Promise(resolve => resolve('kept'));
+const p = new Promise(resolve => resolve(['kept']));
 console.log(p);
 console.log(new Promise(() => {}), 1);
 console.log('after');
