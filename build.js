@@ -1,7 +1,5 @@
 'use strict';
 
-// Node 10 executes it too, when the extension is installed from its Git repository
-
 const {readdirSync, readFileSync, statSync, writeFileSync} = require('fs');
 const {join} = require('path');
 const {buildSync} = require('esbuild');

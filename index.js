@@ -1,7 +1,7 @@
 'use strict';
 
-const {dirname, join, resolve} = require('path');
-const {copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} = require('fs');
+const {join, resolve} = require('path');
+const {copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync} = require('fs');
 
 const {bundle, getBundleName, listDependencies} = require('./src/packages.js');
 const css = readFileSync(join(__dirname, 'src', 'style.css')).toString();
@@ -9,39 +9,17 @@ const css = readFileSync(join(__dirname, 'src', 'style.css')).toString();
 const DEFAULT_ASSETS_DIR = 'interactive-runner';
 
 const isInteractive = (type) => {
-  return (block) => block.isAttribute('language', type) && block.isOption('interactive');
+  return (block) => block.isAttribute('language', type) && block.hasOption('interactive');
 };
-
-/**
- * @param {object} doc
- * @param {string} message
- */
-function warnAuthor (doc, message) {
-  // Asciidoctor.js 1.5 does not have a logger
-  const logger = doc.getLogger ? doc.getLogger() : console;
-  logger.warn(`interactive-runner: ${message}`);
-}
-
-/**
- * `fs.mkdirSync()` does not create the parent directories before Node 10.12.
- *
- * @param {string} directory
- */
-function makeDirectory (directory) {
-  if (!existsSync(directory)) {
-    makeDirectory(dirname(directory));
-    mkdirSync(directory);
-  }
-}
 
 /**
  * Displays how to execute the example with Node, below its code.
  *
- * @param {{ parseContent: (parent: object, content: string) => void }} processor
+ * @param {{ parseContent: (parent: object, content: string[]) => Promise<object> }} processor
  * @param {object} block
  * @param {string} [command]
  */
-function insertCommand (processor, block, command) {
+async function insertCommand (processor, block, command) {
   // The title of an example is the path of its file. Otherwise, there is no file to execute
   if (!command || !/^[\w./-]+\.m?js$/.test(block.title)) {
     return;
@@ -50,50 +28,54 @@ function insertCommand (processor, block, command) {
   const {blocks} = block.getParent();
 
   // `{file}` aside, attributes are replaced later on: their value may differ from one chapter to another
-  processor.parseContent(block.getParent(), `[subs="+attributes",role="interactive-command"]\n----\n${command.replace(/{file}/g, block.title)}\n----`);
+  await processor.parseContent(block.getParent(), `[subs="+attributes",role="interactive-command"]\n----\n${command.replace(/{file}/g, block.title)}\n----`.split('\n'));
   blocks.splice(blocks.indexOf(block) + 1, 0, blocks.pop());
 }
 
 const interactiveRunnerTreeProcessor = function(){
   const self = this;
-  self.process(function(doc){
-    doc.findBy({ context: 'listing' }, isInteractive('javascript'))
-      .forEach(block => {
-        const {packages, unsupported} = listDependencies(block.getSource());
-        const isEndpoint = block.isOption('endpoint');
-        const warn = (reason) => {
-          const title = block.getTitle() || block.getSource().split('\n')[0];
-          warnAuthor(doc, `'${title}' cannot be executed in a web browser, as ${reason}`);
-        };
+  self.process(async function(doc){
+    const blocks = doc.findBy({ context: 'listing' }, isInteractive('javascript'));
 
-        insertCommand(self, block, doc.getAttribute('runner-command'));
-        block.addRole('interactive');
+    blocks.forEach(block => {
+      const {packages, unsupported} = listDependencies(block.getSource());
+      const isEndpoint = block.hasOption('endpoint');
+      const warn = (reason) => {
+        const title = block.getTitle() || block.getSource().split('\n')[0];
+        doc.getLogger().warn(`interactive-runner: '${title}' cannot be executed in a web browser, as ${reason}`);
+      };
 
-        // An example which is executed has to behave as it does with Node. Otherwise, it can only be copied
-        if (unsupported.length && !isEndpoint) {
-          return warn(`it relies on ${unsupported.join(', ')}`);
-        }
+      block.addRole('interactive');
 
-        if (packages.length) {
-          try {
-            const {code, unsupported} = bundle(packages, doc.getBaseDir());
+      // An example which is executed has to behave as it does with Node. Otherwise, it can only be copied
+      if (unsupported.length && !isEndpoint) {
+        return warn(`it relies on ${unsupported.join(', ')}`);
+      }
 
-            if (unsupported.length && !isEndpoint) {
-              return warn(`${packages.join(', ')} relies on ${unsupported.join(', ')}`);
-            }
+      if (packages.length) {
+        try {
+          const {code, unsupported} = bundle(packages, doc.getBaseDir());
 
-            block.addRole(`interactive--packages--${getBundleName(packages)}`);
-            block.setAttribute('interactive-packages', code);
+          if (unsupported.length && !isEndpoint) {
+            return warn(`${packages.join(', ')} relies on ${unsupported.join(', ')}`);
           }
-          catch (error) {
-            const reasons = (error.errors || [error]).map(({text, message}) => text || message);
-            return warn(`${packages.join(', ')} cannot be bundled (${reasons.join('; ')})`);
-          }
-        }
 
-        // Servers are not executed in the browser
-        block.addRole(isEndpoint ? 'interactive--endpoint' : 'interactive--javascript');
-      });
+          block.addRole(`interactive--packages--${getBundleName(packages)}`);
+          block.setAttribute('interactive-packages', code);
+        }
+        catch (error) {
+          const reasons = (error.errors || [error]).map(({text, message}) => text || message);
+          return warn(`${packages.join(', ')} cannot be bundled (${reasons.join('; ')})`);
+        }
+      }
+
+      // Servers are not executed in the browser
+      block.addRole(isEndpoint ? 'interactive--endpoint' : 'interactive--javascript');
+    });
+
+    for (const block of blocks) {
+      await insertCommand(self, block, doc.getAttribute('runner-command'));
+    }
   });
 };
 
@@ -101,12 +83,9 @@ const interactiveRunnerTreeProcessor = function(){
 function getOutDir (doc) {
   const outDir = doc.getAttribute('runner-outdir');
 
-  if (outDir) {
-    return resolve(doc.getBaseDir(), outDir);
-  }
-
-  // Asciidoctor.js 1.5 has an object to represent a missing value
-  return [doc.getAttribute('outdir'), doc.getOptions().to_dir].find(dir => dir && typeof dir === 'string');
+  return outDir
+    ? resolve(doc.getBaseDir(), outDir)
+    : doc.getAttribute('outdir') || doc.getOptions().to_dir;
 }
 
 /**
@@ -118,7 +97,7 @@ function getOutDir (doc) {
 function writeAssets (directory, blocks) {
   const dist = join(__dirname, 'dist');
 
-  makeDirectory(join(directory, 'packages'));
+  mkdirSync(join(directory, 'packages'), { recursive: true });
   readdirSync(dist).forEach(file => copyFileSync(join(dist, file), join(directory, file)));
 
   blocks.filter(block => block.isAttribute('interactive-packages')).forEach(block => {
@@ -143,7 +122,7 @@ const interactiveRunnerDocinfoProcessor = function(){
       writeAssets(resolve(outDir, assetsDir), blocks);
     }
     else {
-      warnAuthor(doc, 'set the `runner-outdir` attribute to tell where the HTML document is saved');
+      doc.getLogger().warn('interactive-runner: set the `runner-outdir` attribute to tell where the HTML document is saved');
     }
 
     return `<style type="text/css" class="extension-interactive-runner">${css}</style>

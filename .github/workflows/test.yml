@@ -6,7 +6,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
         node-version-file: .nvmrc
         cache: npm
@@ -20,30 +20,24 @@ jobs:
         BROWSERS: chromium,firefox,webkit
 
   conversion:
-    name: conversion (Node ${{ matrix.node }}, Asciidoctor.js ${{ matrix.asciidoctor.version }})
+    name: conversion (Node ${{ matrix.node }}, Asciidoctor.js ${{ matrix.asciidoctor }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        node: [10.0.0, 22]
-        asciidoctor:
-        - version: 1.5.6
-          package: npm:asciidoctor.js@1.5.6
-        - version: 2.2.6
-          package: 2.2.6
+        node: [26, 27]
+        asciidoctor: [4.0.0, 4.4.0]
     steps:
     - uses: actions/checkout@v4
-    # The toolchain needs a recent version of Node, but not the extension
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
-        node-version-file: .nvmrc
+        node-version: ${{ matrix.node }}
+        # Node 27 is not released yet
+        allow-alpha: true
         cache: npm
     - name: npm install
       run: npm clean-install
     - name: Asciidoctor.js install
-      run: npm install --no-save @asciidoctor/core@${{ matrix.asciidoctor.package }}
-    - uses: actions/setup-node@v4
-      with:
-        node-version: ${{ matrix.node }}
+      run: npm install --no-save @asciidoctor/core@${{ matrix.asciidoctor }}
     - name: conversion test
       run: npm test

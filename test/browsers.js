@@ -6,9 +6,9 @@ const {createServer} = require('http');
 const {tmpdir} = require('os');
 const {extname, join} = require('path');
 const playwright = require('playwright');
-const asciidoctor = require('@asciidoctor/core')();
+const {convertFile, Extensions} = require('@asciidoctor/core');
 
-require('../index.js').register(asciidoctor.Extensions);
+require('../index.js').register(Extensions);
 
 const BROWSERS = (process.env.BROWSERS || 'chromium').split(',');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript' };
@@ -292,7 +292,7 @@ async function testBrowser (name, url) {
 
 (async () => {
   try {
-    asciidoctor.convertFile(join(__dirname, 'document.adoc'), { to_dir: directory, safe: 'unsafe', backend: 'html5', attributes: { linkcss: true, stylesheet: '', 'runner-command': '$ cd examples\n$ node {file}' } });
+    await convertFile(join(__dirname, 'document.adoc'), { to_dir: directory, safe: 'unsafe', backend: 'html5', attributes: { linkcss: true, stylesheet: '', 'runner-command': '$ cd examples\n$ node {file}' } });
     await new Promise(resolve => server.listen(0, 'localhost', resolve));
 
     const url = `http://localhost:${server.address().port}/document.html`;

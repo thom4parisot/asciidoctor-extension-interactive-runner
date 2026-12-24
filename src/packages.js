@@ -46,8 +46,6 @@ function listDependencies (source) {
 const getBundleName = (packages) => packages.map(name => name.replace(/\//g, '__')).join('+');
 
 /**
- * Asciidoctor extensions are synchronous, and so is this function.
- *
  * @param {string[]} packages
  * @param {string} resolveDir Where to look for `node_modules`
  * @returns {{ code: string, unsupported: string[] }} CommonJS code which exports each package by its name, and the Node modules it needs

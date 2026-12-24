@@ -12,10 +12,10 @@ At the moment, the extension is only compatible with **JavaScript** source code.
 
 # Install
 
-Documents can be converted with Node 10 and later.
+It requires Node 26 or later, and Asciidoctor.js 4.
 
 ```bash
-npm install @asciidoctor/core asciidoctor-extension-interactive-runner
+npm install @asciidoctor/core@4 asciidoctor-extension-interactive-runner
 ```
 
 # Usage
@@ -84,12 +84,12 @@ asciidoctor.convertFile('path/to/content.adoc', {
 ## Asciidoctor Conversion
 
 ```js
-const asciidoctor = require('@asciidoctor/core')();
-const runnerExtension = require('asciidoctor-extension-interactive-runner');
+import {convertFile, Extensions} from '@asciidoctor/core';
+import runnerExtension from 'asciidoctor-extension-interactive-runner';
 
-runnerExtension.register(asciidoctor.Extensions);
+runnerExtension.register(Extensions);
 
-asciidoctor.convertFile('path/to/content.adoc', {
+await convertFile('path/to/content.adoc', {
   to_file: 'path/to/content.html',
   backend: 'html5',
 })
@@ -102,7 +102,7 @@ This creates an `interactive-runner` directory next to `content.html`. **Publish
 | Attribute | Default | Description |
 | --- | --- | --- |
 | `runner-assetsdir` | `interactive-runner` | Where the browser files are, relative to the HTML document. Several documents can share them (eg: `../interactive-runner`). |
-| `runner-outdir` | the directory of the HTML document | Where the HTML document is saved, relative to the Asciidoc document. Only required with `asciidoctor.convert()`, which does not know about it. |
+| `runner-outdir` | the directory of the HTML document | Where the HTML document is saved, relative to the Asciidoc document. Only required with `convert()`, which does not know about it. |
 | `runner-command` | | The command which executes an example, see [Terminal](#terminal). |
 
 ## Colors

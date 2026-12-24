@@ -7,7 +7,7 @@
     "build": "node build.js",
     "prepare": "npm run build",
     "pretest": "npm run build",
-    "test": "node test.js",
+    "test": "node test.mjs",
     "pretest:browsers": "npm run build",
     "test:browsers": "node test/browsers.js"
   },
@@ -21,7 +21,7 @@
   ],
   "author": "Thomas Parisot (https://thom4.net)",
   "engines": {
-    "node": ">=10.0.0"
+    "node": ">=26.0.0"
   },
   "repository": {
     "type": "git",
@@ -32,7 +32,7 @@
   },
   "license": "MIT",
   "devDependencies": {
-    "@asciidoctor/core": "^2.2.6",
+    "@asciidoctor/core": "^4.4.0",
     "@jspm/core": "^2.1.0",
     "micro": "^10.0.2",
     "node-inspect-extracted": "^3.3.6",
