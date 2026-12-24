@@ -6,7 +6,7 @@ const LABELS = {
     code: 'Editable code',
     console: 'Console',
     overflow: 'Stopped: too many outputs.',
-    elsewhere: 'Try elsewhere',
+    more: 'Other actions',
     cloudflare: 'Try with Cloudflare',
     copyCode: 'Copy the code',
     copyCommand: 'Copy the command',
@@ -20,7 +20,7 @@ const LABELS = {
     code: 'Code modifiable',
     console: 'Console',
     overflow: 'Arrêté : trop de sorties.',
-    elsewhere: 'Essayer ailleurs',
+    more: 'Autres actions',
     cloudflare: 'Essayer dans Cloudflare',
     copyCode: 'Copier le code',
     copyCommand: 'Copier la commande',
@@ -71,7 +71,7 @@ const getLabels = (element) => LABELS[element.closest('[lang]')?.lang.split('-')
 const getName = (element, label) => [label, element.querySelector('.title')?.textContent].filter(Boolean).join(' ');
 
 /**
- * The bar below the code: what to do with it elsewhere on the left, and what to do with it here on the right.
+ * The bar below the code: copy it on the left, along with a menu of the other actions, and execute it on the right.
  *
  * @param {HTMLElement} element
  * @returns {HTMLElement}
@@ -81,7 +81,7 @@ const createToolbar = (element) => {
   const command = element.nextElementSibling?.matches('.interactive-command') && element.nextElementSibling.querySelector('pre').textContent;
   const status = createElement('span', { className: 'interactive-status', role: 'status' });
   const actions = createElement('div', { className: 'interactive-actions', hidden: true });
-  const opener = createElement('button', { type: 'button', onclick: () => toggle(), ariaLabel: getName(element, labels.elsewhere) }, labels.elsewhere);
+  const opener = createElement('button', { type: 'button', onclick: () => toggle(), ariaLabel: getName(element, labels.more) });
 
   const toggle = () => {
     actions.hidden = !actions.hidden;
@@ -92,11 +92,10 @@ const createToolbar = (element) => {
    * @param {string} label
    * @param {() => string|Promise<string>} getText
    * @param {() => (string|Node)[]} onCopied
+   * @returns {HTMLButtonElement}
    */
-  const addCopy = (label, getText, onCopied) => {
+  const createCopy = (label, getText, onCopied) => {
     const onclick = async () => {
-      toggle();
-      opener.focus();
       status.replaceChildren();
 
       try {
@@ -110,7 +109,7 @@ const createToolbar = (element) => {
       }
     };
 
-    actions.append(createElement('button', { type: 'button', onclick }, label));
+    return createElement('button', { type: 'button', onclick }, label);
   };
 
   const getCode = () => getSource(element.querySelector('code'));
@@ -121,7 +120,7 @@ const createToolbar = (element) => {
       return toCloudflare(getCode(), url && await (await fetch(url)).text());
     };
 
-    addCopy(labels.cloudflare, getWorker, () => {
+    actions.append(createCopy(labels.cloudflare, getWorker, () => {
       // The link remains when the browser blocks the new tab, or to open it again
       const tab = window.open(PLAYGROUND, '_blank');
 
@@ -130,18 +129,26 @@ const createToolbar = (element) => {
       }
 
       return [labels.workerCopied, createElement('a', { href: PLAYGROUND, target: '_blank', rel: 'noopener' }, 'Cloudflare')];
-    });
+    }));
   }
 
-  addCopy(labels.copyCode, getCode, () => [labels.codeCopied]);
-
   if (command) {
-    addCopy(labels.copyCommand, () => command.replace(/^\$ /gm, ''), () => [labels.commandCopied]);
+    actions.append(createCopy(labels.copyCommand, () => command.replace(/^\$ /gm, ''), () => [labels.commandCopied]));
   }
 
   opener.setAttribute('aria-expanded', false);
+  // Any action closes the menu
+  actions.addEventListener('click', () => {
+    toggle();
+    opener.focus();
+  });
 
-  return createElement('div', { className: 'interactive-toolbar' }, createElement('div', { className: 'interactive-menu' }, opener, actions), status);
+  const copy = createCopy(labels.copyCode, getCode, () => [labels.codeCopied]);
+  copy.ariaLabel = getName(element, labels.copyCode);
+
+  const menu = createElement('div', { className: 'interactive-menu' }, copy, ...(actions.hasChildNodes() ? [opener, actions] : []));
+
+  return createElement('div', { className: 'interactive-toolbar' }, menu, status);
 };
 
 /** @param {HTMLElement} element */

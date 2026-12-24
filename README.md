@@ -36,7 +36,7 @@ console.log(camelCase('get content'));  // <1>
 
 A bar is displayed below the code. Its button executes the code, whose console is displayed below. Readers can change the code, and run it again.
 
-The menu of the bar is about trying the code elsewhere: copy it, copy [the command which executes it](#terminal), or [try it with Cloudflare](#http-servers).
+Another button copies the code. The arrow next to it displays the other actions, if any: copy [the command which executes the example](#terminal), or [try it with Cloudflare](#http-servers).
 
 An example which is executed behaves as it does with Node, even when readers change it. Listings which rely on something a web browser does not have, such as `fs` or `process`, do not have the button to execute them: their code can only be copied. The conversion warns about them.
 

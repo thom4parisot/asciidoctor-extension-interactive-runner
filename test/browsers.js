@@ -47,10 +47,12 @@ const copy = async (example, page, name) => {
       window.copied = await (await types['text/plain']).text();
     };
   });
-  await example.getByText('Try elsewhere').click();
+  if (name !== 'Copy the code') {
+    await example.getByRole('button', { name: 'Other actions' }).click();
+  }
   await example.getByRole('button', { name }).click();
   await example.getByRole('status').getByText('copied').waitFor();
-  assert.strictEqual(await example.getByRole('button', { name }).isVisible(), false);
+  assert.strictEqual(await example.locator('.interactive-actions').isVisible(), false);
 
   return page.evaluate(() => window.copied);
 };
@@ -151,9 +153,10 @@ const tests = {
 
     // The keyboard is able to scroll the console
     await example.locator('code').fill(`for (let i = 0; i < 90; i++) console.log(i);`);
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Enter');
+    // The code, the copy, the menu, then the button
+    for (const key of ['Tab', 'Tab', 'Tab', 'Enter']) {
+      await page.keyboard.press(key);
+    }
     await example.getByRole('log').getByText('89').waitFor();
     await page.keyboard.press('Tab');
     assert.strictEqual(await example.getByRole('log').evaluate(log => log === document.activeElement), true);
@@ -172,13 +175,19 @@ const tests = {
     assert.strictEqual(await example.locator('[contenteditable]').count(), 0);
     assert.strictEqual(await page.getByText('$ node child_process/ls.js').isVisible(), false);
 
-    await example.getByText('Try elsewhere').click();
-    assert.deepStrictEqual(await example.getByRole('button').allTextContents(), ['Try elsewhere', 'Copy the code', 'Copy the command']);
+    const buttons = example.getByRole('button');
+    const more = example.getByRole('button', { name: 'Other actions child_process/ls.js', exact: true });
+    assert.strictEqual(await buttons.count(), 2);
+    await more.click();
+    assert.deepStrictEqual(await buttons.allTextContents(), ['Copy the code', '', 'Copy the command']);
     await page.keyboard.press('Escape');
-    assert.deepStrictEqual(await example.getByRole('button').allTextContents(), ['Try elsewhere']);
-    await example.getByText('Try elsewhere').click();
+    assert.strictEqual(await buttons.count(), 2);
+    await more.click();
     await page.locator('#values code').click();
-    assert.deepStrictEqual(await example.getByRole('button').allTextContents(), ['Try elsewhere']);
+    assert.strictEqual(await buttons.count(), 2);
+
+    // Without another action, there is no menu
+    assert.deepStrictEqual(await page.locator('#values').getByRole('button').allTextContents(), ['Copy the code', 'Run']);
 
     assert.strictEqual(await copy(example, page, 'Copy the command'), 'cd examples\nnode child_process/ls.js');
     assert.strictEqual(await copy(example, page, 'Copy the code'), `require('child_process');\n\nconsole.log('not executed');`);

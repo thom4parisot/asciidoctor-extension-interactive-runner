@@ -144,23 +144,22 @@
 }
 
 .interactive-menu {
-  border-right: 1px solid var(--interactive-border);
+  display: flex;
   position: relative;
 }
 
 .interactive-menu > button {
-  height: 100%;
+  border-right: 1px solid var(--interactive-border);
   white-space: nowrap;
 }
 
-.interactive-menu > button::after {
+.interactive-menu > [aria-expanded]::after {
   border: solid currentColor;
   border-width: 0 .12em .12em 0;
   box-sizing: content-box;
   content: '';
   display: inline-block;
   height: .4em;
-  margin-left: .65em;
   transform: rotate(45deg);
   vertical-align: .2em;
   width: .4em;
