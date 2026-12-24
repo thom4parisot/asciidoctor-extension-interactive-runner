@@ -1,7 +1,7 @@
 'use strict';
 
-const {join, resolve} = require('path');
-const {copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync} = require('fs');
+const {dirname, join, resolve} = require('path');
+const {copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} = require('fs');
 
 const {bundle, getBundleName, listDependencies} = require('./src/packages.js');
 const css = readFileSync(join(__dirname, 'src', 'style.css')).toString();
@@ -11,6 +11,28 @@ const DEFAULT_ASSETS_DIR = 'interactive-runner';
 const isInteractive = (type) => {
   return (block) => block.isAttribute('language', type) && block.isOption('interactive');
 };
+
+/**
+ * @param {object} doc
+ * @param {string} message
+ */
+function warnAuthor (doc, message) {
+  // Asciidoctor.js 1.5 does not have a logger
+  const logger = doc.getLogger ? doc.getLogger() : console;
+  logger.warn(`interactive-runner: ${message}`);
+}
+
+/**
+ * `fs.mkdirSync()` does not create the parent directories before Node 10.12.
+ *
+ * @param {string} directory
+ */
+function makeDirectory (directory) {
+  if (!existsSync(directory)) {
+    makeDirectory(dirname(directory));
+    mkdirSync(directory);
+  }
+}
 
 /**
  * Displays how to execute the example with Node, below its code.
@@ -41,7 +63,7 @@ const interactiveRunnerTreeProcessor = function(){
         const isEndpoint = block.isOption('endpoint');
         const warn = (reason) => {
           const title = block.getTitle() || block.getSource().split('\n')[0];
-          doc.getLogger().warn(`interactive-runner: '${title}' cannot be executed in a web browser, as ${reason}`);
+          warnAuthor(doc, `'${title}' cannot be executed in a web browser, as ${reason}`);
         };
 
         insertCommand(self, block, doc.getAttribute('runner-command'));
@@ -79,9 +101,12 @@ const interactiveRunnerTreeProcessor = function(){
 function getOutDir (doc) {
   const outDir = doc.getAttribute('runner-outdir');
 
-  return outDir
-    ? resolve(doc.getBaseDir(), outDir)
-    : doc.getAttribute('outdir') || doc.getOptions().to_dir;
+  if (outDir) {
+    return resolve(doc.getBaseDir(), outDir);
+  }
+
+  // Asciidoctor.js 1.5 has an object to represent a missing value
+  return [doc.getAttribute('outdir'), doc.getOptions().to_dir].find(dir => dir && typeof dir === 'string');
 }
 
 /**
@@ -93,7 +118,7 @@ function getOutDir (doc) {
 function writeAssets (directory, blocks) {
   const dist = join(__dirname, 'dist');
 
-  mkdirSync(join(directory, 'packages'), { recursive: true });
+  makeDirectory(join(directory, 'packages'));
   readdirSync(dist).forEach(file => copyFileSync(join(dist, file), join(directory, file)));
 
   blocks.filter(block => block.isAttribute('interactive-packages')).forEach(block => {
@@ -118,7 +143,7 @@ const interactiveRunnerDocinfoProcessor = function(){
       writeAssets(resolve(outDir, assetsDir), blocks);
     }
     else {
-      doc.getLogger().warn('interactive-runner: set the `runner-outdir` attribute to tell where the HTML document is saved');
+      warnAuthor(doc, 'set the `runner-outdir` attribute to tell where the HTML document is saved');
     }
 
     return `<style type="text/css" class="extension-interactive-runner">${css}</style>

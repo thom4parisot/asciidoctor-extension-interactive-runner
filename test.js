@@ -12,16 +12,24 @@ const {listDependencies} = require('./src/packages.js');
 runnerExtension.register(asciidoctor.Extensions);
 
 let logger;
+let consoleWarnings;
+
+// Extensions cannot use the logger of Asciidoctor.js 1.5
+console.warn = (message) => consoleWarnings.push(message);
 
 const resetWarnings = () => {
-  logger = asciidoctor.MemoryLogger.create();
-  asciidoctor.LoggerManager.setLogger(logger);
+  consoleWarnings = [];
+
+  if (asciidoctor.MemoryLogger) {
+    logger = asciidoctor.MemoryLogger.create();
+    asciidoctor.LoggerManager.setLogger(logger);
+  }
 };
 resetWarnings();
 
 // `match()` does not exist in Node 10
 const match = (text, pattern) => assert.ok(pattern.test(text), `${text} does not match ${pattern}`);
-const getWarnings = () => logger.getMessages().map(message => message.getText());
+const getWarnings = () => consoleWarnings.concat(logger ? logger.getMessages().map(message => message.getText()) : []);
 
 const options = {
   header_footer: true,
@@ -65,7 +73,7 @@ var source = `= Document
 [source%interactive,javascript]
 .fs/read_file.js
 ----
-console.log('Hello') // <1>
+console.log('Hello') <1>
 ----
 <1> Callout
 
@@ -94,7 +102,7 @@ const getListings = (html) => html.match(/<pre[^]*?<\/pre>/g).map(listing => lis
 var output = asciidoctor.convert(source, Object.assign({ attributes: { 'runner-command': '$ cd $(book dir {chapterId})\n$ node {file}' } }, options));
 
 assert.deepStrictEqual(getListings(output), [
-  `console.log('Hello') // (1)`,
+  `console.log('Hello') (1)`,
   '$ cd $(book dir chapter-01)\n$ node fs/read_file.js',
   `require('child_process')`,
   '$ cd $(book dir chapter-01)\n$ node child_process.js',
@@ -183,7 +191,8 @@ try {
   const listing = (code) => `= Document\n\n[source%interactive,javascript]\n----\n${code}\n----\n`;
 
   // Without an output directory (nor `safe`), the HTML document is a sibling of the Asciidoc document
-  convertFile(listing(`console.log('Hello')`));
+  // Asciidoctor.js 1.5 ignores docinfo processors without `safe`
+  convertFile(listing(`console.log('Hello')`), /^1\./.test(asciidoctor.getVersion()) ? { safe: 'server' } : {});
   assert.deepStrictEqual(getWarnings(), []);
   assert.ok(existsSync(join(directory, 'document.html')));
   ['client.js', 'worker.js'].forEach(file => {
