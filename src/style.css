@@ -61,18 +61,6 @@
   outline: 2px solid var(--interactive-accent);
 }
 
-.interactive-value {
-  color: var(--interactive-accent);
-  margin-left: 1.5em;
-  user-select: none;
-  -webkit-user-select: none;
-  white-space: pre-wrap;
-}
-
-.interactive-value--block {
-  display: block;
-}
-
 .interactive--error {
   color: var(--interactive-error);
 }

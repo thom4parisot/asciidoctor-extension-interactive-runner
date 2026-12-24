@@ -14,7 +14,7 @@ let exampleURL = '';
 let isServing = () => false;
 let sent = 0;
 
-/** @type {{ text?: string, error?: boolean, line?: number|null }[]} Outputs whose text is not known yet, and those which follow */
+/** @type {{ text?: string, error?: boolean }[]} Outputs whose text is not known yet, and those which follow */
 const queue = [];
 const PENDING = Symbol('pending');
 
@@ -24,7 +24,7 @@ const flush = () => {
   }
 };
 
-/** @param {{ text?: string, error?: boolean, alert?: boolean, line?: number|null }} output */
+/** @param {{ text?: string, error?: boolean, alert?: boolean }} output */
 const send = (output) => {
   sent++;
 
@@ -36,18 +36,6 @@ const send = (output) => {
     // A worker cannot interrupt its own endless loop, but the page can
     postMessage({ type: 'overflow' });
   }
-};
-
-/**
- * Line of the example which is being executed, whichever function it is in.
- *
- * @param {string} [stack]
- * @returns {number|null}
- */
-const getLine = (stack = new Error().stack ?? '') => {
-  const file = [exampleURL, FILENAME].find(name => name && stack.includes(`${name}:`));
-
-  return file ? parseInt(stack.slice(stack.indexOf(`${file}:`) + file.length + 1), 10) || null : null;
 };
 
 /**
@@ -100,7 +88,7 @@ const formatPromise = (promise) => Promise.race([
  * @param {unknown[]} args
  */
 const log = (error, args) => {
-  const output = { error, line: getLine() };
+  const output = { error };
 
   if (!args.some(arg => arg instanceof Promise)) {
     return send({ ...output, text: format(...args) });
@@ -116,12 +104,10 @@ const log = (error, args) => {
 
 /** @param {unknown} error */
 const fail = (error) => {
-  const isError = error instanceof Error;
-
   send({
-    error: true, alert: true,
-    line: isError ? getLine(error.stack) : null,
-    text: isError ? `${error.name}: ${error.message}` : `Uncaught ${inspect(error)}`
+    error: true,
+    alert: true,
+    text: error instanceof Error ? `${error.name}: ${error.message}` : `Uncaught ${inspect(error)}`
   });
 };
 
@@ -287,8 +273,8 @@ export const run = async ({ source, version, packages = '' }) => {
         close();
       },
       platform: 'linux',
-      stdout: createOutput(text => send({ line: getLine(), text: text.replace(/\n$/, '') })),
-      stderr: createOutput(text => send({ error: true, line: getLine(), text: text.replace(/\n$/, '') })),
+      stdout: createOutput(text => send({ text: text.replace(/\n$/, '') })),
+      stderr: createOutput(text => send({ error: true, text: text.replace(/\n$/, '') })),
       version: `v${node}`,
       versions: { ...shared.versions, node },
     });

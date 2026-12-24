@@ -68,20 +68,7 @@ const copyForCloudflare = async (example, page) => {
 /** @type {Object<string, (example: import('playwright').Locator, page: import('playwright').Page) => Promise<void>>} */
 const tests = {
   async values (example) {
-    await example.locator('.interactive-value').nth(3).waitFor();
-
-    assert.deepStrictEqual(await example.locator('.interactive-value').allTextContents(), [
-      '2',
-      `{ names: [ 'Batman', 'Thor' ], nested: { a: { b: [Object] } } }`,
-      'Batman\nThor',
-      'oops',
-    ]);
-
-    // Each value follows the line which displays it
-    const lines = (await example.locator('code').textContent()).split('\n');
-    assert.match(lines[1], /^console\.log\(names\.length\);.+2$/);
-    assert.match(lines[2], /c: 1 } } } }\);\{ names/);
-    assert.match(lines[7], /^console\.error\('oops'\);oops$/);
+    await example.getByRole('log').getByText('oops').waitFor();
 
     // The console displays everything, in the order of execution
     assert.strictEqual(
@@ -97,7 +84,6 @@ const tests = {
     assert.strictEqual(first, 'first\n');
     assert.match(error, /^TypeError: /);
     assert.strictEqual(second, 'second\n');
-    assert.strictEqual(await example.locator('.interactive-value').count(), 3);
   },
 
   async syntax (example) {
@@ -125,17 +111,16 @@ const tests = {
     await page.keyboard.press('Enter');
     await page.keyboard.type('console.log(a + 1);');
     await example.locator('.interactive-run').click();
-    await example.locator('.interactive-value', { hasText: /^2$/ }).waitFor();
+    await example.getByRole('log').getByText('2').waitFor();
 
-    // Values disappear as soon as they are out of date, and the cursor stays where it is
+    // As many times as needed
     await example.locator('code').click();
     await page.keyboard.press('ControlOrMeta+End');
     await page.keyboard.press('Enter');
     await page.keyboard.type('console.log(a + 2);');
-    assert.strictEqual(await example.locator('.interactive-value').count(), 0);
     await example.locator('.interactive-run').click();
-    await example.locator('.interactive-value', { hasText: /^3$/ }).waitFor();
-    assert.deepStrictEqual(await example.locator('.interactive-value').allTextContents(), ['2', '3']);
+    await example.getByRole('log').getByText('3').waitFor();
+    assert.strictEqual(await example.getByRole('log').textContent(), '2\n3\n');
   },
 
   async endless (example) {
@@ -145,8 +130,8 @@ const tests = {
   async node (example) {
     await example.locator('.interactive-console', { hasText: '"version": "1.0.0"' }).waitFor();
     assert.deepStrictEqual(
-      (await example.locator('.interactive-value').allTextContents()).slice(0, 4),
-      ['index.js', 'tmp\\index.js', `${process.version.split('.')[0]}.0.0`, 'example']
+      (await example.locator('.interactive-console samp').allTextContents()).slice(0, 4),
+      ['index.js\n', 'tmp\\index.js\n', `${process.version.split('.')[0]}.0.0\n`, 'example\n']
     );
   },
 
@@ -209,7 +194,7 @@ const tests = {
   },
 
   async npm (example) {
-    await example.locator('.interactive-value', { hasText: 'Pikachu' }).waitFor();
+    await example.getByRole('log').getByText('Pikachu').waitFor();
   },
 
   async requests (example, page) {

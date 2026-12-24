@@ -69,57 +69,13 @@ const createElement = (name, properties, ...children) => {
 
 /**
  * @param {HTMLElement} code
- * @returns {string} The source code, without the callouts nor the values we display
+ * @returns {string} The source code, without the callouts
  */
 const getSource = (code) => {
   const copy = code.cloneNode(true);
-  copy.querySelectorAll('.interactive-value, .conum + b, .conum').forEach(element => element.remove());
+  copy.querySelectorAll('.conum + b, .conum').forEach(element => element.remove());
 
   return copy.textContent.replace(/[ \t]*\/\/[ \t]*(?:\(\d+\)[ \t]*)*$/gm, '');
-};
-
-/**
- * @param {HTMLElement} code
- * @param {number} line
- * @param {HTMLElement} value At the end of the line, or below it when it is a block
- */
-const insertValue = (code, line, value) => {
-  const offset = value.matches('.interactive-value--block') ? 1 : 0;
-  const texts = document.createTreeWalker(code, NodeFilter.SHOW_TEXT, text => {
-    return text.parentElement.closest('.interactive-value') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
-  });
-
-  let current = 1;
-
-  while (texts.nextNode()) {
-    const { currentNode: text } = texts;
-
-    for (let index = text.data.indexOf('\n'); index !== -1; index = text.data.indexOf('\n', index + 1)) {
-      if (current++ === line) {
-        return text.splitText(index + offset).before(value);
-      }
-    }
-  }
-
-  code.append(value);
-};
-
-/**
- * Firefox inserts text at the wrong place when the cursor was next to an element which is gone.
- *
- * @param {HTMLElement} code
- */
-const moveCursorIntoText = (code) => {
-  const selection = getSelection();
-  let node = selection.isCollapsed && selection.anchorNode === code && code.childNodes[selection.anchorOffset - 1];
-
-  while (node?.lastChild) {
-    node = node.lastChild;
-  }
-
-  if (node?.nodeType === Node.TEXT_NODE) {
-    selection.collapse(node, node.length);
-  }
 };
 
 /** @param {HTMLElement} element */
@@ -218,42 +174,23 @@ const makeInteractive = (element) => {
   let worker;
   /** @type {HTMLIFrameElement|undefined} */
   let frame;
-  /** @type {Map<number, HTMLElement>|undefined} The values at the end of the lines, unless the code has changed since */
-  let values;
   /** @type {{ promise: Promise<number>, resolve: (port: number) => void }|undefined} */
   let listening;
 
-  const removeValues = () => {
-    values?.forEach(value => value.remove());
-    values = undefined;
-  };
-
-  /** @param {{ text: string, error: boolean, alert?: boolean, line: number|null }} output */
-  const display = ({ text, error, alert, line }) => {
+  /** @param {{ text: string, error: boolean, alert?: boolean }} output */
+  const display = ({ text, error, alert }) => {
     log.append(createElement('samp', { className: error ? 'interactive--error' : '', role: alert ? 'alert' : null }, `${text}\n`));
 
     // Otherwise, Safari does not let the keyboard scroll it
     if (log.scrollHeight > log.clientHeight) {
       log.tabIndex = 0;
     }
-
-    if (line === null || !values) {
-      return;
-    }
-
-    const value = values.get(line) ?? createElement('samp', { className: 'interactive-value', contentEditable: 'false' });
-
-    value.append(values.has(line) ? `\n${text}` : text);
-    value.classList.toggle('interactive-value--block', value.textContent.includes('\n'));
-    value.classList.toggle('interactive--error', error);
-    values.set(line, value);
-    insertValue(code, line, value);
   };
 
   /** @param {number} port */
   const preview = async (port) => {
     if (!id || !navigator.serviceWorker) {
-      return display({ text: labels.noPreview, error: true, alert: true, line: null });
+      return display({ text: labels.noPreview, error: true, alert: true });
     }
 
     const current = worker;
@@ -273,26 +210,22 @@ const makeInteractive = (element) => {
 
     worker?.terminate();
     frame?.remove();
-    removeValues();
-    // Not while the code is being edited: Safari would lose the position of the cursor
-    code.normalize();
     log.replaceChildren();
     log.removeAttribute('tabindex');
     toolbar.after(log);
 
-    values = new Map();
     listening = {};
     listening.promise = new Promise(resolve => listening.resolve = resolve);
 
     worker = new Worker(new URL('worker.js', import.meta.url));
-    worker.onerror = ({ message }) => display({ text: message ?? 'Worker error', error: true, alert: true, line: null });
+    worker.onerror = ({ message }) => display({ text: message ?? 'Worker error', error: true, alert: true });
     worker.onmessage = ({ data }) => {
       if (data.type === 'output') {
         display({ error: false, ...data });
       }
       else if (data.type === 'overflow') {
         worker.terminate();
-        display({ text: labels.overflow, error: true, alert: true, line: null });
+        display({ text: labels.overflow, error: true, alert: true });
       }
       else if (data.type === 'listening' && isEndpoint) {
         listening.resolve(data.port);
@@ -334,18 +267,6 @@ const makeInteractive = (element) => {
     code.role = 'textbox';
     code.ariaMultiLine = 'true';
     code.ariaLabel = getName(element, labels.code);
-    // Values are out of date as soon as the code changes.
-    // Firefox does not move the cursor properly around them, hence `keydown`
-    for (const name of ['keydown', 'beforeinput']) {
-      code.addEventListener(name, ({ key, ctrlKey, metaKey }) => {
-        const isHarmless = ['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(key) || ((ctrlKey || metaKey) && key === 'c');
-
-        if (values?.size && !isHarmless) {
-          removeValues();
-          moveCursorIntoText(code);
-        }
-      });
-    }
   }
   catch {
     // This browser is not able to edit plain text: the code still runs

@@ -34,7 +34,7 @@ console.log(camelCase('get content'));  // <1>
 <1> Now you can see the output of this line in the browser.
 ```
 
-A bar is displayed below the code. Its button executes the code, whose console is displayed below. Values are also displayed next to the line which outputs them. Readers can change the code, and run it again.
+A bar is displayed below the code. Its button executes the code, whose console is displayed below. Readers can change the code, and run it again.
 
 The menu of the bar is about trying the code elsewhere: copy it, copy [the command which executes it](#terminal), or [try it with Cloudflare](#http-servers).
 
@@ -118,7 +118,7 @@ The colors follow the [`color-scheme`](https://developer.mozilla.org/docs/Web/CS
   --interactive-bar: whitesmoke;
   --interactive-text: black;
   --interactive-border: dimgray;
-  --interactive-accent: darkgreen;  /* button, focus, and values within the code */
+  --interactive-accent: darkgreen;  /* button and focus */
   --interactive-accent-text: white;
   --interactive-error: darkred;
 }
