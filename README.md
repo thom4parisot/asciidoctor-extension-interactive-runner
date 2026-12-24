@@ -12,7 +12,7 @@ At the moment, the extension is only compatible with **JavaScript** source code.
 
 # Install
 
-Documents can be converted with Node 10 and later.
+It requires Node 10.12 or later, and Asciidoctor.js 2.
 
 ```bash
 npm install @asciidoctor/core asciidoctor-extension-interactive-runner
