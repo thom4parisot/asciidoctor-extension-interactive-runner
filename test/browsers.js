@@ -170,6 +170,14 @@ const tests = {
     assert.strictEqual(await example.getByRole('log').evaluate(log => log === document.activeElement), true);
   },
 
+  // https://github.com/thom4parisot/asciidoctor-extension-interactive-runner/issues/5
+  async admonition (example, page) {
+    assert.strictEqual(await page.locator('.admonitionblock #admonition').count(), 1);
+    await example.getByRole('log').getByText('true').waitFor();
+    assert.strictEqual(await example.getByRole('log').textContent(), '/home/example/index.js\ntrue\n');
+    assert.strictEqual(await copy(example, page, 'Copy the command'), 'cd examples\nnode dirname-filename.js');
+  },
+
   async unsupported (example, page) {
     assert.strictEqual(await example.locator('.interactive-run').count(), 0);
     assert.strictEqual(await example.locator('[contenteditable]').count(), 0);
