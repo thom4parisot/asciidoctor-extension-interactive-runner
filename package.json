@@ -34,7 +34,6 @@
   "devDependencies": {
     "@asciidoctor/core": "^2.2.6",
     "@jspm/core": "^2.1.0",
-    "fetch-to-node": "^2.1.0",
     "micro": "^10.0.2",
     "node-inspect-extracted": "^3.3.6",
     "path-unified": "^0.2.0",

@@ -38,21 +38,9 @@ console.log('Hello')
 `;
 
 var output = asciidoctor.convert(source, options);
-assert.ok(output.match(/<div class="listingblock interactive interactive--javascript interactive--runtime--node-v\d+">/))
+assert.ok(output.match(/<div class="listingblock interactive interactive--javascript">/))
 assert.ok(output.match('<style type="text/css" class="extension-interactive-runner">'))
 assert.ok(output.match('<script class="extension-interactive-runner" type="module" src="interactive-runner/client.js">'))
-
-var source = `= Document
-:runner-node: v9
-
-[source%interactive,javascript]
-----
-console.log('Hello')
-----
-`;
-
-var output = asciidoctor.convert(source, options);
-assert.ok(output.match(/<div class="listingblock interactive interactive--javascript interactive--runtime--node-v9">/))
 
 var source = `= Document
 
@@ -68,7 +56,7 @@ server.listen(4000);
 `;
 
 var output = asciidoctor.convert(source, options);
-assert.ok(output.match(/<div class="listingblock interactive interactive--javascript interactive--runtime--node-v\d+ interactive--endpoint interactive--packages--micro\+pokemon">/))
+assert.ok(output.match(/<div class="listingblock interactive interactive--packages--micro\+pokemon interactive--endpoint">/))
 
 // The command is displayed below the examples which have a file, whether they are interactive or not
 var source = `= Document
@@ -168,16 +156,17 @@ assert.ok(!output.match('<script class="extension-interactive-runner"'))
 // Dependencies
 
 assert.deepStrictEqual(listDependencies(`
-import fp, {camelCase} from 'lodash/fp';
-import * as path from "node:path";
-import '@scope/setup';
-const {readFile} = require('fs/promises');
+import chai from 'chai';
+require('@scope/setup');
+const {readFile} = require('fs');
+const {inspect} = require('node:util');
+process.exit();
 const {exec} = require( 'child_process' );
 const local = require('./local.js');
 const _ = require('lodash/fp');
 `), {
   packages: ['@scope/setup', 'lodash/fp'],
-  unsupported: ['child_process'],
+  unsupported: ['child_process', 'fs', 'import', 'process'],
 });
 
 // Files next to the HTML document
@@ -197,7 +186,7 @@ try {
   convertFile(listing(`console.log('Hello')`));
   assert.deepStrictEqual(getWarnings(), []);
   assert.ok(existsSync(join(directory, 'document.html')));
-  ['client.js', 'worker.js', 'sw.js'].forEach(file => {
+  ['client.js', 'worker.js'].forEach(file => {
     assert.ok(existsSync(join(directory, 'interactive-runner', file)), file);
   });
 
@@ -209,17 +198,24 @@ try {
   assert.ok(readFileSync(join(to_dir, 'document.html'), 'utf8').includes('src="../runner/client.js"'));
 
   // npm packages are looked up from the Asciidoc document, or its base directory
-  convertFile(listing(`require('micro')`), { base_dir: __dirname, safe: 'unsafe' });
+  convertFile(listing(`require('pokemon')`), { base_dir: __dirname, safe: 'unsafe' });
   assert.deepStrictEqual(getWarnings(), []);
-  assert.ok(existsSync(join(directory, 'interactive-runner', 'packages', 'micro.js')));
+  assert.ok(existsSync(join(directory, 'interactive-runner', 'packages', 'pokemon.js')));
 
   // Things which cannot work are said at conversion time
-  convertFile(`${listing(`require('not-installed')`)}\n[source%interactive,javascript]\n----\nrequire('tls')\n----\n`);
-  const [unsupported, notInstalled, ...others] = getWarnings();
-  match(unsupported, /cannot be executed, as tls cannot run in a web browser/);
-  assert.strictEqual(readFileSync(join(directory, 'document.html'), 'utf8').match(/class="listingblock interactive interactive--javascript /g).length, 1);
-  match(notInstalled, /cannot bundle not-installed \(Could not resolve "not-installed"/);
+  convertFile([
+    `require('fs')`,
+    `process.exit()`,
+    `require('micro')`,
+    `require('not-installed')`,
+  ].map(listing).join('\n').replace(/(?!^)= Document/g, ''), { base_dir: __dirname, safe: 'unsafe' });
+  const [builtin, global, npm, notInstalled, ...others] = getWarnings();
+  match(builtin, /'require\('fs'\)' cannot be executed in a web browser, as it relies on fs$/);
+  match(global, /as it relies on process$/);
+  match(npm, /as micro relies on (\w+, )*stream$/);
+  match(notInstalled, /as not-installed cannot be bundled \(Could not resolve "not-installed"/);
   assert.deepStrictEqual(others, []);
+  assert.ok(!readFileSync(join(directory, 'document.html'), 'utf8').includes('interactive--javascript"'));
 
   resetWarnings();
   asciidoctor.convert(listing(`console.log('Hello')`), options);

@@ -38,7 +38,7 @@ A bar is displayed below the code. Its button executes the code, whose console i
 
 The menu of the bar is about trying the code elsewhere: copy it, copy [the command which executes it](#terminal), or [try it with Cloudflare](#http-servers).
 
-Listings which rely on something a web browser cannot do, such as `child_process`, do not have the button to execute them. The conversion warns about them.
+An example which is executed behaves as it does with Node, even when readers change it. Listings which rely on something a web browser does not have, such as `fs` or `process`, do not have the button to execute them: their code can only be copied. The conversion warns about them.
 
 ## npm packages
 
@@ -50,7 +50,7 @@ npm install lodash
 
 ## HTTP servers
 
-The extra option `%endpoint` displays what the server responds, below the code. Requests never leave the browser.
+Servers are not executed in the browser. The extra option `%endpoint` adds "Try with Cloudflare" to the menu: it copies the code as a [Cloudflare Worker][], and opens the [Cloudflare playground][] to paste it. The npm packages are part of what is copied.
 
 ```adoc
 [source%interactive%endpoint,javascript]
@@ -65,9 +65,7 @@ server.listen(4000);
 ----
 ```
 
-If the code does not call `listen()`, name the variable `server`, or assign a `(request, response)` function to `module.exports`.
-
-The menu also copies the code as a [Cloudflare Worker][], and opens the [Cloudflare playground][] to paste it. The npm packages are part of what is copied.
+The port has to be written in the call to `listen()`. If the code does not call it, name the variable `server`, or assign a `(request, response)` function to `module.exports`.
 
 ## Terminal
 
@@ -106,7 +104,6 @@ This creates an `interactive-runner` directory next to `content.html`. **Publish
 | `runner-assetsdir` | `interactive-runner` | Where the browser files are, relative to the HTML document. Several documents can share them (eg: `../interactive-runner`). |
 | `runner-outdir` | the directory of the HTML document | Where the HTML document is saved, relative to the Asciidoc document. Only required with `asciidoctor.convert()`, which does not know about it. |
 | `runner-command` | | The command which executes an example, see [Terminal](#terminal). |
-| `runner-node` | the version of Node converting the document | What `process.version` displays. The code is always executed by the JavaScript engine of the web browser. |
 
 ## Colors
 
@@ -128,12 +125,12 @@ The colors follow the [`color-scheme`](https://developer.mozilla.org/docs/Web/CS
 
 The extension is tested with Chromium, Firefox, and WebKit (Safari).
 
-- The document has to be served over HTTP: browsers refuse to run the code of a page opened from the disk (`file://`). The preview of `%endpoint` requires HTTPS, or `localhost`.
-- These Node modules are available: `assert`, `buffer`, `events`, `fs` (files are in memory), `http`, `https`, `net` (servers only), `os`, `path`, `process`, `querystring`, `stream`, `string_decoder`, `timers`, `url`, `util` and `zlib`.
-- Requests only reach the website which hosts the document, and the ones which allow it ([CORS](https://developer.mozilla.org/docs/Web/HTTP/Guides/CORS)).
+- The document has to be served over HTTP: browsers refuse to run the code of a page opened from the disk (`file://`).
+- `events`, `path` and `util` are the only Node modules available. They lack recent additions, such as `util.parseArgs()`.
+- npm packages are available as long as they do not rely on other Node modules.
+- Examples are CommonJS modules: the ones which use `import` are not executed.
+- The console displays `console.log()`, `info()`, `debug()`, `warn()` and `error()`.
 - An example is stopped after 100 outputs.
-- Within a preview, only relative links lead to the server.
-- When the browser does not tell which line outputs a value, the value is only displayed in the console. It mostly happens with Safari.
 
 # Development
 

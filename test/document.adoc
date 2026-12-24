@@ -32,8 +32,6 @@ const a = ;
 [#errors]
 [source%interactive,javascript]
 ----
-const fs = require('fs');
-
 const fail = () => {
   throw new RangeError('Oops!');
 };
@@ -45,7 +43,7 @@ catch (error) {
   console.log(error);
 }
 
-fs.readFile('nowhere.txt', (error) => console.log(error));
+throw new Error('Not caught');
 ----
 
 [#silent]
@@ -63,16 +61,17 @@ while (true) console.log('again');
 [#node]
 [source%interactive,javascript]
 ----
-import { readFile } from 'node:fs/promises';
-import path, { win32 as windows } from 'path';
-const os = require('os');
-const { createReadStream } = require('fs');
+const EventEmitter = require('events');
+const path = require('node:path');
+const util = require('util');
 
-console.log(path.relative(process.cwd(), __filename));
-console.log(windows.join('tmp', 'index.js'));
-console.log(process.version);
-console.log(JSON.parse(await readFile('./package.json', 'utf8')).name);
-createReadStream('package.json').pipe(process.stdout);
+const emitter = new EventEmitter();
+emitter.on('hello', name => console.log(util.format('Hello %s!', name)));
+emitter.emit('hello', 'Batman');
+
+console.log(path.relative(__dirname, __filename));
+console.log(path.win32.join('tmp', 'index.js'));
+console.log(path.resolve('index.js') === __filename);
 ----
 
 [#titles]
@@ -117,24 +116,11 @@ console.log(new Promise(() => {}), 1);
 console.log('after');
 ----
 
-[#exit]
-[source%interactive,javascript]
-----
-setTimeout(() => console.log('later'), 20);
-process.on('exit', code => console.log('exit', code));
-----
-
 [#npm]
 [source%interactive,javascript]
 ----
 const {getName} = require('pokemon');
 console.log(getName(25));
-----
-
-[#requests]
-[source%interactive,javascript]
-----
-// The test writes the code, as it depends on the port of its server
 ----
 
 [#endpoint]

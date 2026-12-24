@@ -6,8 +6,6 @@ const {copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync} = requ
 const {bundle, getBundleName, listDependencies} = require('./src/packages.js');
 const css = readFileSync(join(__dirname, 'src', 'style.css')).toString();
 
-// The default version of the runner is based on the version of Node running this code
-const DEFAULT_NODE_VERSION = process.version.split('.').shift();
 const DEFAULT_ASSETS_DIR = 'interactive-runner';
 
 const isInteractive = (type) => {
@@ -39,30 +37,40 @@ const interactiveRunnerTreeProcessor = function(){
   self.process(function(doc){
     doc.findBy({ context: 'listing' }, isInteractive('javascript'))
       .forEach(block => {
-        const nodeVersion = doc.getAttribute('runner-node') || DEFAULT_NODE_VERSION;
         const {packages, unsupported} = listDependencies(block.getSource());
+        const isEndpoint = block.isOption('endpoint');
+        const warn = (reason) => {
+          const title = block.getTitle() || block.getSource().split('\n')[0];
+          doc.getLogger().warn(`interactive-runner: '${title}' cannot be executed in a web browser, as ${reason}`);
+        };
 
         insertCommand(self, block, doc.getAttribute('runner-command'));
         block.addRole('interactive');
 
         // An example which is executed has to behave as it does with Node. Otherwise, it can only be copied
-        if (unsupported.length) {
-          const title = block.getTitle() || block.getSource().split('\n')[0];
-          doc.getLogger().warn(`interactive-runner: '${title}' cannot be executed, as ${unsupported.join(', ')} cannot run in a web browser`);
-          return;
-        }
-
-        block.addRole('interactive--javascript');
-        block.addRole(`interactive--runtime--node-${nodeVersion}`);
-        block.setAttribute('runtime', 'browser');
-
-        if (block.isOption('endpoint')) {
-          block.addRole('interactive--endpoint');
+        if (unsupported.length && !isEndpoint) {
+          return warn(`it relies on ${unsupported.join(', ')}`);
         }
 
         if (packages.length) {
-          block.addRole(`interactive--packages--${getBundleName(packages)}`);
+          try {
+            const {code, unsupported} = bundle(packages, doc.getBaseDir());
+
+            if (unsupported.length && !isEndpoint) {
+              return warn(`${packages.join(', ')} relies on ${unsupported.join(', ')}`);
+            }
+
+            block.addRole(`interactive--packages--${getBundleName(packages)}`);
+            block.setAttribute('interactive-packages', code);
+          }
+          catch (error) {
+            const reasons = (error.errors || [error]).map(({text, message}) => text || message);
+            return warn(`${packages.join(', ')} cannot be bundled (${reasons.join('; ')})`);
+          }
         }
+
+        // Servers are not executed in the browser
+        block.addRole(isEndpoint ? 'interactive--endpoint' : 'interactive--javascript');
       });
   });
 };
@@ -76,38 +84,21 @@ function getOutDir (doc) {
     : doc.getAttribute('outdir') || doc.getOptions().to_dir;
 }
 
-/** `fs.cpSync()` does not exist before Node 16 */
-function copyDirectory (source, destination) {
-  mkdirSync(destination, { recursive: true });
-
-  readdirSync(source, { withFileTypes: true }).forEach(entry => {
-    const copy = entry.isDirectory() ? copyDirectory : copyFileSync;
-    copy(join(source, entry.name), join(destination, entry.name));
-  });
-}
-
 /**
  * Copies the runtime and the npm packages next to the HTML document.
  *
  * @param {string} directory
- * @param {string[][]} packagesList
- * @param {{ resolveDir: string, logger: { warn: (message: string) => void } }} options
+ * @param {object[]} blocks
  */
-function writeAssets (directory, packagesList, {resolveDir, logger}) {
-  copyDirectory(join(__dirname, 'dist'), directory);
+function writeAssets (directory, blocks) {
+  const dist = join(__dirname, 'dist');
 
-  if (packagesList.length) {
-    mkdirSync(join(directory, 'packages'), { recursive: true });
-  }
+  mkdirSync(join(directory, 'packages'), { recursive: true });
+  readdirSync(dist).forEach(file => copyFileSync(join(dist, file), join(directory, file)));
 
-  new Map(packagesList.map(packages => [getBundleName(packages), packages])).forEach((packages, name) => {
-    try {
-      writeFileSync(join(directory, 'packages', `${name}.js`), bundle(packages, resolveDir));
-    }
-    catch (error) {
-      const reasons = (error.errors || [error]).map(({text, message}) => text || message);
-      logger.warn(`interactive-runner: cannot bundle ${packages.join(', ')} (${reasons.join('; ')})`);
-    }
+  blocks.filter(block => block.isAttribute('interactive-packages')).forEach(block => {
+    const {packages} = listDependencies(block.getSource());
+    writeFileSync(join(directory, 'packages', `${getBundleName(packages)}.js`), block.getAttribute('interactive-packages'));
   });
 }
 
@@ -120,19 +111,14 @@ const interactiveRunnerDocinfoProcessor = function(){
       return '';
     }
 
-    const logger = doc.getLogger();
     const assetsDir = doc.getAttribute('runner-assetsdir') || DEFAULT_ASSETS_DIR;
     const outDir = getOutDir(doc);
 
     if (outDir) {
-      const packagesList = blocks
-        .filter(block => block.isAttribute('runtime', 'browser'))
-        .map(block => listDependencies(block.getSource()).packages)
-        .filter(({length}) => length);
-      writeAssets(resolve(outDir, assetsDir), packagesList, { resolveDir: doc.getBaseDir(), logger });
+      writeAssets(resolve(outDir, assetsDir), blocks);
     }
     else {
-      logger.warn('interactive-runner: set the `runner-outdir` attribute to tell where the HTML document is saved');
+      doc.getLogger().warn('interactive-runner: set the `runner-outdir` attribute to tell where the HTML document is saved');
     }
 
     return `<style type="text/css" class="extension-interactive-runner">${css}</style>

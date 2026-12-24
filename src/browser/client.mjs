@@ -1,4 +1,4 @@
-import { ensureListening, findPort, PLAYGROUND, toCloudflare } from './endpoint.mjs';
+import { findPort, PLAYGROUND, toCloudflare } from './endpoint.mjs';
 
 const LABELS = {
   en: {
@@ -6,8 +6,6 @@ const LABELS = {
     code: 'Editable code',
     console: 'Console',
     overflow: 'Stopped: too many outputs.',
-    preview: 'Server response',
-    noPreview: 'The preview requires HTTPS, or localhost.',
     elsewhere: 'Try elsewhere',
     cloudflare: 'Try with Cloudflare',
     copyCode: 'Copy the code',
@@ -22,8 +20,6 @@ const LABELS = {
     code: 'Code modifiable',
     console: 'Console',
     overflow: 'Arrêté : trop de sorties.',
-    preview: 'Réponse du serveur',
-    noPreview: 'L’aperçu nécessite HTTPS, ou localhost.',
     elsewhere: 'Essayer ailleurs',
     cloudflare: 'Essayer dans Cloudflare',
     copyCode: 'Copier le code',
@@ -33,32 +29,6 @@ const LABELS = {
     workerCopied: 'Code copié, à coller dans ',
     notCopied: 'Le navigateur a refusé de copier.',
   },
-};
-
-/** @type {Map<string, (request: object, reply: MessagePort) => void>} */
-const servers = new Map();
-
-/** @returns {Promise<void>} Resolves when the service worker is able to serve previews */
-let startPreviews = () => {
-  const ready = (async () => {
-    navigator.serviceWorker.addEventListener('message', ({ data, ports: [reply] }) => servers.get(data.id)?.(data, reply));
-    navigator.serviceWorker.startMessages();
-
-    const { installing, waiting, active } = await navigator.serviceWorker.register(
-      new URL('sw.js', import.meta.url),
-      { scope: new URL('preview/', import.meta.url).pathname }
-    );
-    const serviceWorker = installing ?? waiting ?? active;
-
-    if (serviceWorker.state !== 'activated') {
-      await new Promise(resolve => serviceWorker.addEventListener('statechange', () => {
-        return serviceWorker.state === 'activated' && resolve();
-      }));
-    }
-  })();
-
-  startPreviews = () => ready;
-  return ready;
 };
 
 const createElement = (name, properties, ...children) => {
@@ -78,6 +48,16 @@ const getSource = (code) => {
   return copy.textContent.replace(/[ \t]*\/\/[ \t]*(?:\(\d+\)[ \t]*)*$/gm, '');
 };
 
+/**
+ * @param {HTMLElement} element
+ * @returns {string|undefined} The npm packages of the example, bundled at conversion time
+ */
+const getPackagesURL = (element) => {
+  const name = element.className.match(/(?:^|\s)interactive--packages--(\S+)/)?.[1];
+
+  return name && new URL(`packages/${encodeURIComponent(name)}.js`, import.meta.url).href;
+};
+
 /** @param {HTMLElement} element */
 const getLabels = (element) => LABELS[element.closest('[lang]')?.lang.split('-')[0]] ?? LABELS.en;
 
@@ -94,9 +74,9 @@ const getName = (element, label) => [label, element.querySelector('.title')?.tex
  * The bar below the code: what to do with it elsewhere on the left, and what to do with it here on the right.
  *
  * @param {HTMLElement} element
- * @param {{ getWorker?: () => Promise<string> }} options
+ * @returns {HTMLElement}
  */
-const createToolbar = (element, { getWorker }) => {
+const createToolbar = (element) => {
   const labels = getLabels(element);
   const command = element.nextElementSibling?.matches('.interactive-command') && element.nextElementSibling.querySelector('pre').textContent;
   const status = createElement('span', { className: 'interactive-status', role: 'status' });
@@ -133,7 +113,14 @@ const createToolbar = (element, { getWorker }) => {
     actions.append(createElement('button', { type: 'button', onclick }, label));
   };
 
-  if (getWorker) {
+  const getCode = () => getSource(element.querySelector('code'));
+
+  if (element.classList.contains('interactive--endpoint') && findPort(getCode())) {
+    const getWorker = async () => {
+      const url = getPackagesURL(element);
+      return toCloudflare(getCode(), url && await (await fetch(url)).text());
+    };
+
     addCopy(labels.cloudflare, getWorker, () => {
       // The link remains when the browser blocks the new tab, or to open it again
       const tab = window.open(PLAYGROUND, '_blank');
@@ -146,7 +133,7 @@ const createToolbar = (element, { getWorker }) => {
     });
   }
 
-  addCopy(labels.copyCode, () => getSource(element.querySelector('code')), () => [labels.codeCopied]);
+  addCopy(labels.copyCode, getCode, () => [labels.codeCopied]);
 
   if (command) {
     addCopy(labels.copyCommand, () => command.replace(/^\$ /gm, ''), () => [labels.commandCopied]);
@@ -159,25 +146,16 @@ const createToolbar = (element, { getWorker }) => {
 
 /** @param {HTMLElement} element */
 const makeInteractive = (element) => {
-  const code = element.querySelector('code');
-  const getOption = (name) => element.className.match(new RegExp(`(?:^|\\s)interactive--${name}(\\S+)`))?.[1];
   const labels = getLabels(element);
-  const packages = getOption('packages--');
-  const packagesURL = packages && new URL(`packages/${encodeURIComponent(packages)}.js`, import.meta.url).href;
-  const isEndpoint = element.classList.contains('interactive--endpoint');
-  const id = isEndpoint && globalThis.crypto.randomUUID?.();
-
-  const button = createElement('button', { type: 'button', className: 'interactive-run', ariaLabel: getName(element, labels.run) }, labels.run);
+  const code = element.querySelector('code');
+  const toolbar = createToolbar(element);
   const log = createElement('pre', { className: 'interactive-console', role: 'log', ariaLabel: getName(element, labels.console) });
 
   /** @type {Worker|undefined} */
   let worker;
-  /** @type {HTMLIFrameElement|undefined} */
-  let frame;
-  /** @type {{ promise: Promise<number>, resolve: (port: number) => void }|undefined} */
-  let listening;
+  let isStarting = false;
 
-  /** @param {{ text: string, error: boolean, alert?: boolean }} output */
+  /** @param {{ text: string, error?: boolean, alert?: boolean }} output */
   const display = ({ text, error, alert }) => {
     log.append(createElement('samp', { className: error ? 'interactive--error' : '', role: alert ? 'alert' : null }, `${text}\n`));
 
@@ -187,79 +165,42 @@ const makeInteractive = (element) => {
     }
   };
 
-  /** @param {number} port */
-  const preview = async (port) => {
-    if (!id || !navigator.serviceWorker) {
-      return display({ text: labels.noPreview, error: true, alert: true });
-    }
-
-    const current = worker;
-    await startPreviews();
-
-    // The code may have been executed again in the meantime
-    if (current === worker) {
-      servers.set(id, (request, reply) => current.postMessage({ ...request, type: 'request', port }, [reply]));
-      frame = createElement('iframe', { className: 'interactive-preview', title: getName(element, labels.preview) });
-      frame.src = new URL(`preview/${id}/`, import.meta.url);
-      log.after(frame);
-    }
-  };
-
   const run = () => {
-    const source = getSource(code);
+    // Firefox crashes when a worker is terminated before it has started, with a double click for example
+    if (isStarting) {
+      return;
+    }
 
+    isStarting = true;
     worker?.terminate();
-    frame?.remove();
     log.replaceChildren();
     log.removeAttribute('tabindex');
     toolbar.after(log);
 
-    listening = {};
-    listening.promise = new Promise(resolve => listening.resolve = resolve);
-
     worker = new Worker(new URL('worker.js', import.meta.url));
-    worker.onerror = ({ message }) => display({ text: message ?? 'Worker error', error: true, alert: true });
-    worker.onmessage = ({ data }) => {
-      if (data.type === 'output') {
-        display({ error: false, ...data });
-      }
-      else if (data.type === 'overflow') {
-        worker.terminate();
-        display({ text: labels.overflow, error: true, alert: true });
-      }
-      else if (data.type === 'listening' && isEndpoint) {
-        listening.resolve(data.port);
-        preview(data.port);
-      }
+    worker.onerror = ({ message }) => {
+      isStarting = false;
+      display({ text: message ?? 'Worker error', error: true, alert: true });
     };
-    worker.postMessage({
-      type: 'run',
-      source: isEndpoint ? ensureListening(source) : source,
-      version: getOption('runtime--node-'),
-      packages: packagesURL,
-    });
+    worker.onmessage = ({ data }) => {
+      if (data.type === 'ready') {
+        isStarting = false;
+        return;
+      }
+
+      const output = data.type === 'overflow' ? { text: labels.overflow, error: true, alert: true } : data;
+
+      // An alert is always the last output
+      if (output.alert) {
+        worker.terminate();
+      }
+
+      display(output);
+    };
+    worker.postMessage({ source: getSource(code), packages: getPackagesURL(element) });
   };
 
-  /** @returns {Promise<string>} */
-  const getWorker = async () => {
-    const source = ensureListening(getSource(code));
-    const response = packagesURL && await fetch(packagesURL);
-    let port = findPort(source);
-
-    // Otherwise, only the server knows
-    if (!port) {
-      listening ?? run();
-      port = await listening.promise;
-    }
-
-    return toCloudflare(source, { port, packages: response?.ok ? await response.text() : undefined });
-  };
-
-  const toolbar = createToolbar(element, { getWorker: isEndpoint ? getWorker : undefined });
-
-  button.addEventListener('click', run);
-  toolbar.append(button);
-  element.append(toolbar);
+  toolbar.append(createElement('button', { type: 'button', className: 'interactive-run', onclick: run, ariaLabel: getName(element, labels.run) }, labels.run));
 
   try {
     code.contentEditable = 'plaintext-only';
@@ -271,11 +212,14 @@ const makeInteractive = (element) => {
   catch {
     // This browser is not able to edit plain text: the code still runs
   }
+
+  return toolbar;
 };
 
-document.querySelectorAll('.interactive--javascript').forEach(makeInteractive);
-// The examples which a browser cannot execute
-document.querySelectorAll('.interactive:not(.interactive--javascript)').forEach(element => element.append(createToolbar(element, {})));
+document.querySelectorAll('.interactive').forEach(element => {
+  const isExecutable = element.classList.contains('interactive--javascript');
+  element.append(isExecutable ? makeInteractive(element) : createToolbar(element));
+});
 
 // Like any menu, it is closed by clicking elsewhere, or with the Escape key
 const getOpeners = () => [...document.querySelectorAll('.interactive-menu > [aria-expanded="true"]')];

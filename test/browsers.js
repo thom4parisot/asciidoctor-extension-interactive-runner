@@ -78,12 +78,14 @@ const tests = {
   },
 
   async order (example) {
-    await example.locator('.interactive-console samp').nth(2).waitFor();
+    await example.getByRole('alert').waitFor();
+    await example.page().waitForTimeout(100);
 
-    const [first, error, second] = await example.locator('.interactive-console samp').allTextContents();
+    // Like Node, the error stops everything
+    const [first, error, ...others] = await example.locator('.interactive-console samp').allTextContents();
     assert.strictEqual(first, 'first\n');
     assert.match(error, /^TypeError: /);
-    assert.strictEqual(second, 'second\n');
+    assert.deepStrictEqual(others, []);
   },
 
   async syntax (example) {
@@ -95,9 +97,9 @@ const tests = {
     await log.locator('samp').nth(1).waitFor();
 
     // Same format as Node, whatever the browser is. Columns are not the same though
-    const [error, notFound] = await log.locator('samp').allTextContents();
-    assert.match(error, /^RangeError: Oops!\n    at fail \(\/home\/example\/index\.js:4:\d+\)\n    at (Object\.<anonymous> \()?\/home\/example\/index\.js:8:\d+\)?\n$/);
-    assert.match(notFound, /^\[Error: ENOENT: no such file or directory, open 'nowhere\.txt'\] \{\n/);
+    const [error, uncaught] = await log.locator('samp').allTextContents();
+    assert.match(error, /^RangeError: Oops!\n    at fail \(\/home\/example\/index\.js:2:\d+\)\n    at (Object\.<anonymous> \()?\/home\/example\/index\.js:6:\d+\)?\n$/);
+    assert.strictEqual(uncaught, 'Error: Not caught\n');
   },
 
   async silent (example, page) {
@@ -128,11 +130,13 @@ const tests = {
   },
 
   async node (example) {
-    await example.locator('.interactive-console', { hasText: '"version": "1.0.0"' }).waitFor();
-    assert.deepStrictEqual(
-      (await example.locator('.interactive-console samp').allTextContents()).slice(0, 4),
-      ['index.js\n', 'tmp\\index.js\n', `${process.version.split('.')[0]}.0.0\n`, 'example\n']
-    );
+    await example.getByRole('log').getByText('true').waitFor();
+    assert.strictEqual(await example.getByRole('log').textContent(), 'Hello Batman!\nindex.js\ntmp\\index.js\ntrue\n');
+
+    // Readers know why the other modules do not work
+    await example.locator('code').fill(`require('fs');`);
+    await example.locator('.interactive-run').click();
+    await example.getByRole('alert').getByText(`Error: 'fs' cannot run in a web browser`).waitFor();
   },
 
   async titles (example, page) {
@@ -188,42 +192,13 @@ const tests = {
     );
   },
 
-  async exit (example) {
-    await example.getByRole('log').filter({ hasText: 'exit 0' }).waitFor();
-    assert.strictEqual(await example.getByRole('log').textContent(), 'later\nexit 0\n');
-  },
-
   async npm (example) {
     await example.getByRole('log').getByText('Pikachu').waitFor();
   },
 
-  async requests (example, page) {
-    await example.locator('code').fill(`
-      const { get, request } = require('http');
-      const options = { host: 'localhost', port: ${server.address().port}, path: '/document.html' };
-
-      get(options, response => {
-        let html = '';
-        response.on('data', data => html += data);
-        response.on('end', () => {
-          console.log(response.statusCode, html.trim().endsWith('</html>'));
-          request({ ...options, method: 'HEAD' }, response => console.log(response.headers['content-type'])).end();
-        });
-      });
-    `);
-    await example.locator('.interactive-run').click();
-    await example.getByRole('log').getByText('text/html').waitFor();
-    assert.strictEqual(await example.getByRole('log').textContent(), '200 true\ntext/html\n');
-  },
-
   async endpoint (example, page) {
-    const preview = example.frameLocator('iframe');
-
-    await preview.getByText('GET /').waitFor();
-    assert.strictEqual(await preview.locator('body').evaluate(body => getComputedStyle(body).color), 'rgb(0, 0, 255)');
-
-    await preview.getByRole('button').click();
-    await preview.getByText('POST /form a=1').waitFor();
+    // Servers are not executed in the browser
+    assert.strictEqual(await example.locator('.interactive-run').count(), 0);
 
     const worker = await copyForCloudflare(example, page);
     assert.match(worker, /^import \{ createRequire \} from 'node:module';\n/);
@@ -232,8 +207,6 @@ const tests = {
   },
 
   async 'endpoint-npm' (example, page) {
-    await example.frameLocator('iframe').getByText('Pikachu').waitFor();
-
     // The packages are part of what is copied
     const worker = await copyForCloudflare(example, page);
     assert.match(worker, /\nconst server = http\.createServer\(serve\(\(\) => getName\(25\)\)\);\n/);
@@ -241,8 +214,6 @@ const tests = {
   },
 
   async 'endpoint-exports' (example, page) {
-    await example.frameLocator('iframe').getByText('/', { exact: true }).waitFor();
-
     const worker = await copyForCloudflare(example, page);
     assert.match(worker, /\nmodule\.exports = \(request, response\) => response\.end\(request\.url\);\n/);
     assert.match(worker, /\nexport default httpServerHandler\(\{ port: 8080 \}\);\n$/);
@@ -262,8 +233,11 @@ async function testBrowser (name, url) {
 
     try {
       await page.goto(url);
-      if (id !== 'unsupported') {
+      if (!/^(unsupported|endpoint)/.test(id)) {
         await example.locator('.interactive-run').click();
+      }
+      else {
+        await page.locator('body[data-interactive-runtime]').waitFor();
       }
       await test(example, page);
     }
@@ -296,7 +270,6 @@ async function testBrowser (name, url) {
     const failures = (await Promise.all(BROWSERS.map(name => testBrowser(name, url)))).flat();
 
     assert.deepStrictEqual(failures, []);
-    // Requests to the examples never leave the browser
     assert.deepStrictEqual(unexpectedRequests.filter(url => url !== '/favicon.ico'), []);
   }
   finally {

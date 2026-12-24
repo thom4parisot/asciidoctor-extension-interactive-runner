@@ -207,18 +207,6 @@ pre.interactive-console:focus-visible {
   outline-offset: -2px;
 }
 
-/* Documents are white unless they tell otherwise, whatever the theme is */
-.interactive-preview {
-  background-color: #fff;
-  border: 1px solid var(--interactive-border);
-  border-top: 0;
-  box-sizing: border-box;
-  display: block;
-  height: 10em;
-  resize: vertical;
-  width: 100%;
-}
-
 /* The bar copies it */
 @media (scripting: enabled) {
   .interactive-command {
