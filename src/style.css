@@ -1,35 +1,214 @@
-[data-interactive-runtime="loaded"] .interactive--javascript code[data-lang]:before {
-  background-color: #fcfcfc;
-  border: 1px solid #0c2;
-  border-radius: 1px;
-  color: #0c2;
+/*
+ * Themes can change these colors, by declaring them on `.interactive`.
+ * They are displayed on top of the background of the theme too: they follow its `color-scheme`.
+ */
+:where(.interactive) {
+  --interactive-background: #fff;
+  --interactive-bar: #f3f3f3;
+  --interactive-text: #1a1a1a;
+  --interactive-border: #767676;
+  --interactive-accent: #0a7a1c;
+  --interactive-accent-text: #fff;
+  --interactive-error: #b3141d;
+}
+
+@supports (color: light-dark(#fff, #000)) {
+  :where(.interactive) {
+    --interactive-background: light-dark(#fff, #1c1c1c);
+    --interactive-bar: light-dark(#f3f3f3, #2e2e2e);
+    --interactive-text: light-dark(#1a1a1a, #f0f0f0);
+    --interactive-border: light-dark(#767676, #949494);
+    --interactive-accent: light-dark(#0a7a1c, #7fd492);
+    --interactive-accent-text: light-dark(#fff, #0c1f10);
+    --interactive-error: light-dark(#b3141d, #ffa69e);
+  }
+
+  @media (prefers-contrast: more) {
+    :where(.interactive) {
+      --interactive-border: light-dark(#1a1a1a, #f0f0f0);
+      --interactive-accent: light-dark(#064d11, #a9f0b6);
+      --interactive-error: light-dark(#8a0a12, #ffc9c4);
+    }
+  }
+}
+
+/* The code and its bar share the same frame. Selectors are specific enough to override the ones of themes */
+.listingblock.interactive > .title {
+  margin-bottom: .35em;
+}
+
+.listingblock.interactive > .content {
+  border: 1px solid var(--interactive-border);
+}
+
+.listingblock.interactive > .content > pre {
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+  padding: .75em 1em;
+}
+
+.interactive code[contenteditable] {
+  /* Firefox does not move the cursor properly in inline elements */
+  display: block;
+}
+
+.interactive code[contenteditable]:focus {
+  outline: 0;
+}
+
+.listingblock.interactive > .content:focus-within {
+  outline: 2px solid var(--interactive-accent);
+}
+
+.interactive--error {
+  color: var(--interactive-error);
+}
+
+.interactive-toolbar {
+  align-items: stretch;
+  background-color: var(--interactive-bar);
+  border: 1px solid var(--interactive-border);
+  border-top: 0;
+  color: var(--interactive-text);
+  display: flex;
+  font: .875rem/1.4 system-ui, sans-serif;
+}
+
+.interactive-toolbar button {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-sizing: border-box;
+  color: inherit;
   cursor: pointer;
-  display: inline-block;
-  font-weight: bold;
+  font: inherit;
+  margin: 0;
   padding: .5em 1em;
-  top: -2em;
 }
 
-  [lang="en"] [data-interactive-runtime="loaded"] .interactive--javascript code[data-lang]:before {
-    content: "▶ run code";
-  }
-  [lang="fr"] [data-interactive-runtime="loaded"] .interactive--javascript code[data-lang]:before {
-    content: "▶ voir le résultat";
-  }
-  .interactive--javascript code[data-label]:before {
-    content: attr(data-label);
+.interactive-toolbar :focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+}
+
+.interactive-toolbar .interactive-run {
+  background-color: var(--interactive-accent);
+  border-left: 1px solid var(--interactive-border);
+  color: var(--interactive-accent-text);
+  font-weight: bold;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.interactive-toolbar .interactive-run::before {
+  content: '▶';
+  margin-right: .35em;
+}
+
+.interactive-toolbar .interactive-run:hover {
+  text-decoration: underline;
+}
+
+.interactive-toolbar .interactive-run:focus-visible {
+  outline-color: var(--interactive-accent-text);
+  outline-offset: -4px;
+}
+
+.interactive-status {
+  padding: .5em 1em;
+}
+
+/* It has to remain displayed: otherwise, screen readers do not announce its next message */
+.interactive-status:empty {
+  padding: 0;
+}
+
+.interactive-status a {
+  color: inherit;
+}
+
+@media (max-width: 40em) {
+  .interactive-toolbar {
+    flex-wrap: wrap;
   }
 
-.interactive iframe {
+  .interactive-status {
+    flex-basis: 100%;
+    order: 1;
+  }
+
+  .interactive-status:not(:empty) {
+    border-top: 1px solid var(--interactive-border);
+  }
+}
+
+.interactive-menu {
+  display: flex;
+  position: relative;
+}
+
+.interactive-menu > button {
+  border-right: 1px solid var(--interactive-border);
+  white-space: nowrap;
+}
+
+.interactive-menu > [aria-expanded]::after {
+  border: solid currentColor;
+  border-width: 0 .12em .12em 0;
+  box-sizing: content-box;
+  content: '';
+  display: inline-block;
+  height: .4em;
+  transform: rotate(45deg);
+  vertical-align: .2em;
+  width: .4em;
+}
+
+.interactive-actions {
+  background-color: var(--interactive-background);
+  border: 1px solid var(--interactive-border);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .15);
+  left: -1px;
+  min-width: 100%;
   position: absolute;
-  visibility: hidden;
+  top: 100%;
+  z-index: 1;
 }
 
-.interactive.status--loaded iframe {
-  position: inherit;
-  visibility: visible;
+.interactive-actions button {
+  display: block;
+  text-align: left;
+  white-space: nowrap;
+  width: 100%;
 }
 
-.interactive.status--loading {
-  opacity: .5;
+.interactive-menu button:hover {
+  text-decoration: underline;
+}
+
+.listingblock.interactive > pre.interactive-console {
+  background-color: var(--interactive-background);
+  border: 1px solid var(--interactive-border);
+  border-radius: 0;
+  border-top: 0;
+  color: var(--interactive-text);
+  font-size: .875em;
+  margin: 0;
+  max-height: 20em;
+  overflow: auto;
+  padding: .75em 1em;
+  white-space: pre-wrap;
+}
+
+pre.interactive-console:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+}
+
+/* The bar copies it */
+@media (scripting: enabled) {
+  .interactive-command {
+    display: none;
+  }
 }

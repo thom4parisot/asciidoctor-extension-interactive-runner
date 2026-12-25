@@ -5,10 +5,45 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v2
-    - uses: actions/setup-node@v2
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
       with:
-        node-version: '14'
+        node-version-file: .nvmrc
         cache: npm
     - name: npm install
       run: npm clean-install-test
+    - name: browsers install
+      run: npx playwright install --with-deps
+    - name: browsers test
+      run: npm run test:browsers
+      env:
+        BROWSERS: chromium,firefox,webkit
+
+  conversion:
+    name: conversion (Node ${{ matrix.node }}, Asciidoctor.js ${{ matrix.asciidoctor.version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [10.0.0, 22]
+        asciidoctor:
+        - version: 1.5.6
+          package: npm:asciidoctor.js@1.5.6
+        - version: 2.2.6
+          package: 2.2.6
+    steps:
+    - uses: actions/checkout@v4
+    # The toolchain needs a recent version of Node, but not the extension
+    - uses: actions/setup-node@v4
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+    - name: npm install
+      run: npm clean-install
+    - name: Asciidoctor.js install
+      run: npm install --no-save @asciidoctor/core@${{ matrix.asciidoctor.package }}
+    - uses: actions/setup-node@v4
+      with:
+        node-version: ${{ matrix.node }}
+    - name: conversion test
+      run: npm test
