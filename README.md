@@ -4,7 +4,7 @@
 
 Target the code listings with the `%interactive` option and you're almost done!
 
-The code runs **in the web browser of the reader**: there is no third-party service, no account, and nothing to host but static files.
+The code runs **in the web browser of the reader**: there is no third-party service, no account, and nothing to host but static files. It is isolated from the site which publishes the document: it does not have access to its pages, its cookies, nor its data.
 
 ![](demo.png)
 
@@ -131,6 +131,8 @@ The extension is tested with Chromium, Firefox, and WebKit (Safari).
 - Examples are CommonJS modules: the ones which use `import` are not executed.
 - The console displays `console.log()`, `info()`, `debug()`, `warn()` and `error()`.
 - An example is stopped after 100 outputs.
+- A site with a `Content-Security-Policy` has to allow `worker-src data:` and `script-src https://example.com data: 'unsafe-eval'`, with its own address (Safari does not recognize `'self'`).
+- `Cross-Origin-Resource-Policy: same-origin` prevents the examples from running.
 
 # Development
 

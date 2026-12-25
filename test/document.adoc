@@ -138,6 +138,12 @@ const {getName} = require('pokemon');
 console.log(getName(25));
 ----
 
+[#isolation]
+[source%interactive,javascript]
+----
+console.log('Hello');
+----
+
 [#endpoint]
 [source%interactive%endpoint,javascript]
 ----
