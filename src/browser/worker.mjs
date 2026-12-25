@@ -19,7 +19,7 @@ const modules = {
 // Chromium only keeps 10 of them, and hides the example when packages are involved
 Error.stackTraceLimit = 100;
 
-let exampleURL = '';
+let exampleURL = FILENAME;
 let sent = 0;
 let hasFailed = false;
 
@@ -29,7 +29,9 @@ const PENDING = Symbol('pending');
 
 const flush = () => {
   while (queue[0]?.text !== undefined) {
-    postMessage({ type: 'output', ...queue.shift() });
+    const { text, ...output } = queue.shift();
+    // This URL contains the whole code, and `error.stack` displays it
+    postMessage({ type: 'output', ...output, text: text.replaceAll(exampleURL, FILENAME) });
   }
 };
 
@@ -60,7 +62,7 @@ const normalizeStack = (error) => {
   const lines = (error.stack ?? '').split('\n');
   // Firefox also tells what scheduled the code, after lines such as `setTimeout handler*name@url:1:2`
   const end = lines.findIndex(line => /^[^@(]*\*.*@/.test(line));
-  const frames = lines.slice(0, end === -1 ? undefined : end).filter(line => exampleURL && line.includes(exampleURL)).map(line => {
+  const frames = lines.slice(0, end === -1 ? undefined : end).filter(line => line.includes(exampleURL)).map(line => {
     // `    at name (url:1:2)` with Chromium, `name@url:1:2` with the others
     const name = line.match(/^\s*at (.+?) \(/)?.[1] ?? line.match(/^(.*?)@/)?.[1] ?? '';
     const position = line.split(exampleURL)[1].replace(/\)$/, '');
@@ -154,12 +156,11 @@ const require = (id) => {
   throw Object.assign(new Error(`'${id}' cannot run in a web browser`), { code: 'MODULE_NOT_FOUND' });
 };
 
-/** @param {string} url CommonJS bundle which exports the npm packages by name */
-const loadPackages = async (url) => {
-  const response = await fetch(url);
+/** @param {string} code CommonJS bundle which exports the npm packages by name */
+const loadPackages = (code) => {
   const bundle = { exports: {} };
 
-  new Function('module', 'exports', 'require', await response.text())(bundle, bundle.exports, require);
+  new Function('module', 'exports', 'require', code)(bundle, bundle.exports, require);
   Object.defineProperties(modules, Object.getOwnPropertyDescriptors(bundle.exports));
 };
 
@@ -172,7 +173,8 @@ const loadPackages = async (url) => {
 const compile = (source) => {
   const wrapper = `self.example = function (require, module, exports, __filename, __dirname) {${source}\n}`;
 
-  exampleURL = URL.createObjectURL(new Blob([wrapper], { type: 'text/javascript' }));
+  // Safari does not load a `blob:` URL from an isolated worker
+  exampleURL = `data:text/javascript,${encodeURIComponent(wrapper)}`;
 
   try {
     importScripts(exampleURL);
@@ -202,10 +204,10 @@ const EVALUATE = `
   return eval(source);
 `;
 
-addEventListener('message', async ({ data: { source, packages } }) => {
+addEventListener('message', ({ data: { source, packages } }) => {
   try {
     if (packages) {
-      await loadPackages(packages);
+      loadPackages(packages);
     }
 
     const module = { exports: {}, id: '.', filename: FILENAME };

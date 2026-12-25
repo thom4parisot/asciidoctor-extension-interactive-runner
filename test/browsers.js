@@ -102,6 +102,11 @@ const tests = {
     const [error, uncaught] = await log.locator('samp').allTextContents();
     assert.match(error, /^RangeError: Oops!\n    at fail \(\/home\/example\/index\.js:2:\d+\)\n    at (Object\.<anonymous> \()?\/home\/example\/index\.js:6:\d+\)?\n$/);
     assert.strictEqual(uncaught, 'Error: Not caught\n');
+
+    await example.locator('code').fill(`console.log(new Error('Oops!').stack);`);
+    await example.locator('.interactive-run').click();
+    await log.getByText('/home/example/index.js:1:').waitFor();
+    assert.doesNotMatch(await log.textContent(), /data:.+Oops/);
   },
 
   // Like the prompt of Node, an example which does not use the console displays its value
@@ -221,8 +226,31 @@ const tests = {
     );
   },
 
-  async npm (example) {
+  async npm (example, page) {
     await example.getByRole('log').getByText('Pikachu').waitFor();
+
+    await page.route('**/packages/*.js', route => route.fulfill({ status: 404 }));
+    await example.locator('.interactive-run').click();
+    await example.getByRole('alert').getByText(/^Error: Cannot load .+\/pokemon\.js \(404\)/).waitFor();
+  },
+
+  // Whatever readers type (or paste), it does not have access to the site which publishes the document
+  async isolation (example, page) {
+    await example.getByRole('log').getByText('Hello').waitFor();
+    await example.locator('code').fill(`
+      console.log(self.origin, typeof document, typeof localStorage);
+      fetch('${page.url()}')
+        .then(() => 'site', () => 'no site').then(console.log)
+        .then(() => new Promise((resolve, reject) => {
+          const request = indexedDB.open('test');
+          request.onsuccess = resolve;
+          request.onerror = reject;
+        }))
+        .then(() => 'data', () => 'no data').then(console.log);
+    `);
+    await example.locator('.interactive-run').click();
+    await example.getByRole('log').getByText('data').waitFor();
+    assert.strictEqual(await example.getByRole('log').textContent(), 'null undefined undefined\nno site\nno data\n');
   },
 
   async endpoint (example, page) {

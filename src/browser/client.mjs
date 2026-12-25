@@ -50,12 +50,23 @@ const getSource = (code) => {
 
 /**
  * @param {HTMLElement} element
- * @returns {string|undefined} The npm packages of the example, bundled at conversion time
+ * @returns {Promise<string|undefined>} The npm packages of the example, bundled at conversion time
  */
-const getPackagesURL = (element) => {
+const getPackages = async (element) => {
   const name = element.className.match(/(?:^|\s)interactive--packages--(\S+)/)?.[1];
 
-  return name && new URL(`packages/${encodeURIComponent(name)}.js`, import.meta.url).href;
+  if (!name) {
+    return;
+  }
+
+  const url = new URL(`packages/${encodeURIComponent(name)}.js`, import.meta.url);
+  const response = await fetch(url);
+
+  if (!response.ok) {
+    throw new Error(`Cannot load ${url} (${response.status})`);
+  }
+
+  return response.text();
 };
 
 /** @param {HTMLElement} element */
@@ -115,10 +126,7 @@ const createToolbar = (element) => {
   const getCode = () => getSource(element.querySelector('code'));
 
   if (element.classList.contains('interactive--endpoint') && findPort(getCode())) {
-    const getWorker = async () => {
-      const url = getPackagesURL(element);
-      return toCloudflare(getCode(), url && await (await fetch(url)).text());
-    };
+    const getWorker = async () => toCloudflare(getCode(), await getPackages(element));
 
     actions.append(createCopy(labels.cloudflare, getWorker, () => {
       // The link remains when the browser blocks the new tab, or to open it again
@@ -172,7 +180,7 @@ const makeInteractive = (element) => {
     }
   };
 
-  const run = () => {
+  const run = async () => {
     // Firefox crashes when a worker is terminated before it has started, with a double click for example
     if (isStarting) {
       return;
@@ -184,7 +192,8 @@ const makeInteractive = (element) => {
     log.removeAttribute('tabindex');
     toolbar.after(log);
 
-    worker = new Worker(new URL('worker.js', import.meta.url));
+    // Browsers isolate a worker which has such a URL: the code does not have access to the cookies nor the data of the site
+    worker = new Worker(`data:text/javascript,importScripts(${encodeURIComponent(JSON.stringify(new URL('worker.js', import.meta.url)))})`);
     worker.onerror = ({ message }) => {
       isStarting = false;
       display({ text: message ?? 'Worker error', error: true, alert: true });
@@ -204,7 +213,16 @@ const makeInteractive = (element) => {
 
       display(output);
     };
-    worker.postMessage({ source: getSource(code), packages: getPackagesURL(element) });
+
+    const current = worker;
+    const source = getSource(code);
+
+    try {
+      current.postMessage({ source, packages: await getPackages(element) });
+    }
+    catch (error) {
+      display({ text: String(error), error: true, alert: true });
+    }
   };
 
   toolbar.append(createElement('button', { type: 'button', className: 'interactive-run', onclick: run, ariaLabel: getName(element, labels.run) }, labels.run));
