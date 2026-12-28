@@ -87,7 +87,9 @@ const interactiveRunnerTreeProcessor = function(){
           }
           catch (error) {
             const reasons = (error.errors || [error]).map(({text, message}) => text || message);
-            return warn(`${packages.join(', ')} cannot be bundled (${reasons.join('; ')})`);
+            // A package can have hundreds of them
+            const others = reasons.splice(3).length;
+            return warn(`${packages.join(', ')} cannot be bundled (${reasons.join('; ')}${others ? `; and ${others} more` : ''})`);
           }
         }
 
