@@ -15,6 +15,7 @@ jobs:
   # npm trusts this very file name: https://docs.npmjs.com/trusted-publishers
   publish:
     needs: test
+    environment: npm
     runs-on: ubuntu-latest
     permissions:
       contents: read
