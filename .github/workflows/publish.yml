@@ -20,16 +20,16 @@ jobs:
       contents: read
       id-token: write
     steps:
-    - uses: actions/checkout@v6
-    - uses: actions/setup-node@v6
+    - uses: actions/checkout@v7
+    - uses: actions/setup-node@v7
       with:
-        # Trusted publishing requires npm 11.5.1, Node 22 comes with npm 10
-        node-version: 24
+        node-version-file: .nvmrc
         registry-url: https://registry.npmjs.org
         package-manager-cache: false
     # The dependencies do not execute anything next to the permission to publish
     - name: npm install
       run: npm clean-install --ignore-scripts
     # It builds `dist` too, with the `prepare` script
+    # Trusted publishing requires npm 11.5.1, and Node 22 comes with npm 10
     - name: npm publish
-      run: npm publish
+      run: npx --yes npm@11 publish
