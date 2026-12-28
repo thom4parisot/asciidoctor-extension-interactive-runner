@@ -1,5 +1,9 @@
 on:
   push:
+    # Tags are tested by publish.yml
+    branches:
+    - '**'
+  workflow_call:
 
 jobs:
   build:
