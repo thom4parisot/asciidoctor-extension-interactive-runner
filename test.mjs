@@ -203,12 +203,14 @@ try {
     `process.exit()`,
     `require('micro')`,
     `require('not-installed')`,
+    ['a', 'b', 'c', 'd', 'e'].map(name => `require('not-installed-${name}')`).join('\n'),
   ].map(listing).join('\n').replace(/(?!^)= Document/g, ''), { base_dir: import.meta.dirname, safe: 'unsafe' });
-  const [builtin, global, npm, notInstalled, ...others] = getWarnings();
+  const [builtin, global, npm, notInstalled, severalNotInstalled, ...others] = getWarnings();
   assert.match(builtin, /'require\('fs'\)' cannot be executed in a web browser, as it relies on fs$/);
   assert.match(global, /as it relies on process$/);
   assert.match(npm, /as micro relies on (\w+, )*stream$/);
-  assert.match(notInstalled, /as not-installed cannot be bundled \(Could not resolve "not-installed"/);
+  assert.match(notInstalled, /as not-installed cannot be bundled \(Could not resolve "not-installed"\)$/);
+  assert.match(severalNotInstalled, /\(Could not resolve "not-installed-a"; [^;]+; Could not resolve "not-installed-c"; and 2 more\)$/);
   assert.deepStrictEqual(others, []);
   assert.ok(!readFileSync(join(directory, 'document.html'), 'utf8').includes('interactive--javascript"'));
 
