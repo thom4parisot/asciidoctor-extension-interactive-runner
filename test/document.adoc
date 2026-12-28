@@ -1,0 +1,189 @@
+= Document
+:lang: en
+
+[#values]
+[source%interactive,javascript]
+----
+const names = ['Batman', 'Thor']; // <1>
+console.log(names.length);        // <2>
+console.log({ names, nested: { a: { b: { c: 1 } } } });
+names.forEach(name => {
+  console.log(name);
+});
+console.error('oops');
+----
+<1> An array.
+<2> Its length.
+
+[#order]
+[source%interactive,javascript]
+----
+setTimeout(() => console.log('second'), 10);
+console.log('first');
+null.property;
+----
+
+[#syntax]
+[source%interactive,javascript]
+----
+const a = ;
+----
+
+[#errors]
+[source%interactive,javascript]
+----
+const fail = () => {
+  throw new RangeError('Oops!');
+};
+
+try {
+  fail();
+}
+catch (error) {
+  console.log(error);
+}
+
+throw new Error('Not caught');
+----
+
+[#silent]
+[source%interactive,javascript]
+----
+const a = 1;
+----
+
+[#endless]
+[source%interactive,javascript]
+----
+while (true) console.log('again');
+----
+
+[#node]
+[source%interactive,javascript]
+----
+const EventEmitter = require('events');
+const path = require('node:path');
+const util = require('util');
+
+const emitter = new EventEmitter();
+emitter.on('hello', name => console.log(util.format('Hello %s!', name)));
+emitter.emit('hello', 'Batman');
+
+console.log(path.relative(__dirname, __filename));
+console.log(path.win32.join('tmp', 'index.js'));
+console.log(path.resolve('index.js') === __filename);
+----
+
+[#object]
+[source%interactive,javascript]
+----
+{
+  title: 'Node.js',
+  published: true
+}
+----
+
+[#rejection]
+[source%interactive,javascript]
+----
+Promise.resolve().then(() => { throw new Error('Not caught'); });
+----
+
+[#titles]
+[source%interactive,javascript]
+.errors/throw.js
+----
+throw new Error('Oops!');
+----
+
+[TIP]
+.Variables `+__filename+` and `+__dirname+`
+====
+An example within an admonition block.
+
+[#admonition]
+[source%interactive,javascript]
+.dirname-filename.js
+----
+console.log(__filename);                 // <1>
+console.log(module.filename === __filename);
+----
+<1> Displays the path of the file.
+
+These variables are useful.
+====
+
+[#unsupported]
+[source%interactive,javascript]
+.child_process/ls.js
+----
+require('child_process');
+
+console.log('not executed');
+----
+
+[#promises]
+[source%interactive,javascript]
+----
+const p = new Promise(resolve => resolve(['kept']));
+console.log(p);
+console.log(new Promise(() => {}), 1);
+console.log('after');
+----
+
+[#npm]
+[source%interactive,javascript]
+----
+const {getName} = require('pokemon');
+console.log(getName(25));
+----
+
+[#isolation]
+[source%interactive,javascript]
+----
+console.log('Hello');
+----
+
+[#endpoint]
+[source%interactive%endpoint,javascript]
+----
+const http = require('http');
+const server = http.createServer();
+server.listen(4000, 'localhost');
+
+server.on('request', async (request, response) => {
+  if (request.url === '/main.css') {
+    response.setHeader('Content-Type', 'text/css');
+    return response.end('body { color: blue; }');
+  }
+
+  let body = '';
+  for await (const chunk of request) {
+    body += chunk;
+  }
+
+  response.setHeader('Content-Type', 'text/html; charset=utf-8');
+  response.write('<link rel="stylesheet" href="/main.css">');
+  response.write(`<form method="post" action="form"><button name="a" value="1">send</button></form>`);
+  response.end(`<p>${request.method} ${request.url} ${body}</p>`);
+});
+----
+
+[#endpoint-npm]
+[source%interactive%endpoint,javascript]
+----
+const http = require('http');
+const {serve} = require('micro');
+const {getName} = require('pokemon');
+
+const server = http.createServer(serve(() => getName(25)));
+
+server.listen(4000);
+----
+
+[#endpoint-exports]
+[source%interactive%endpoint,javascript]
+----
+module.exports = (request, response) => response.end(request.url); // <1>
+----
+<1> No server at all.

@@ -58,3 +58,6 @@ typings/
 .env
 
 *.gif
+*.png
+.github
+test
