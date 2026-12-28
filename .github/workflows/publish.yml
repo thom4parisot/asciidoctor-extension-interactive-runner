@@ -31,7 +31,8 @@ jobs:
     - name: npm install
       run: npm clean-install --ignore-scripts
     # It builds `dist` too, with the `prepare` script
-    # Trusted publishing requires npm 11.5.1, and Node 22 comes with npm 10
-    # TODO: use `npm publish` once .nvmrc is a version which comes with it (eg: Node 26)
-    - name: npm publish
-      run: npx --yes npm@11 publish
+    # Staged publishing requires npm 11.15.0, and Node 22 comes with npm 10
+    # TODO: use `npm stage publish` once .nvmrc is a version which comes with it (eg: Node 26)
+    # The version is public once it is approved on npmjs.com
+    - name: npm stage publish
+      run: npx --yes npm@11 stage publish
